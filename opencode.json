@@ -1,0 +1,305 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "coarena/claude-opus-5-5",
+  "providers": {
+    "coarena": {
+      "name": "Coarena 1",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_ede4ad0649b12cdf95fa0c6851c018c2"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (1)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena2": {
+      "name": "Coarena 2",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_1808965ca2e1356c816c95cff0832bf2"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (2)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena3": {
+      "name": "Coarena 3",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_8f2c71ad29c70b8e3b7d0b61232da95f"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (3)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena4": {
+      "name": "Coarena 4",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_675afa2edfaa9d3f5f873f6d2d584a5a"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (4)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena5": {
+      "name": "Coarena 5",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_47e23ab721d623f87407f71541c1a046"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (5)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena6": {
+      "name": "Coarena 6",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_dd89436a7cead7d1a19b5fd6f5f9d371"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (6)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena7": {
+      "name": "Coarena 7",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_5bd766cb137a1d52d59bafe1e4ad75ed"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (7)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena8": {
+      "name": "Coarena 8",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_055f23ef46c90a3f13cc576267b74493"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (8)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena9": {
+      "name": "Coarena 9",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_2955a4c5142041cf7b0375411fb5ba01"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (9)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena10": {
+      "name": "Coarena 10",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_8eef352d1a2ff6dc8d7635f60349140d"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (10)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena11": {
+      "name": "Coarena 11",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_a4f2f235f65c4a22f93f6e28a2d6b85e"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (11)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena12": {
+      "name": "Coarena 12",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_6c9cdc8ab2c9dfa69a470affc81a6884"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (12)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    },
+    "coarena13": {
+      "name": "Coarena 13",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://coarena.ai/api/v1",
+        "apiKey": "coa_385427f043b35edcdc19b09f154b2bd4"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (13)",
+          "family": "claude",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          }
+        }
+      }
+    }
+  }
+}
