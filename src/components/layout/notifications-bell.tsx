@@ -26,7 +26,7 @@ export function NotificationsBell() {
           <Button
             variant="outline"
             size="icon"
-            className="relative size-10 rounded-xl bg-white shadow-(--shadow-card)"
+            className="relative size-10 rounded-xl bg-card shadow-(--shadow-card)"
             aria-label="Уведомления"
           />
         }
@@ -63,7 +63,7 @@ export function NotificationsBell() {
                   <span
                     className={cn(
                       "mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg",
-                      n.type === "overdue" ? "bg-rose-50 text-rose-600" : "bg-accent text-primary"
+                      n.type === "overdue" ? "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300" : "bg-accent text-primary"
                     )}
                   >
                     <Icon className="size-4" />

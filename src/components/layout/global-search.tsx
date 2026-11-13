@@ -64,7 +64,7 @@ export function GlobalSearch() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-10 w-full max-w-md items-center gap-2.5 rounded-xl border border-border bg-white px-3.5 text-sm text-muted-foreground shadow-(--shadow-card) transition-colors hover:border-primary/30"
+        className="flex h-10 w-full max-w-md items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 text-sm text-muted-foreground shadow-(--shadow-card) transition-colors hover:border-primary/30"
       >
         <Search className="size-4" />
         <span className="flex-1 truncate text-left">Поиск компаний, задач, контактов…</span>

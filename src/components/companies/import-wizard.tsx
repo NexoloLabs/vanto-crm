@@ -263,7 +263,7 @@ export function ImportWizard({
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 {headers.map((h, i) => (
-                  <div key={i} className="flex items-center gap-3 rounded-xl border bg-white p-2.5">
+                  <div key={i} className="flex items-center gap-3 rounded-xl border bg-card p-2.5">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium text-navy" title={h}>
                         {h}
@@ -324,17 +324,17 @@ export function ImportWizard({
           {step === 2 && (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border bg-emerald-50 p-3">
-                  <div className="text-xs text-emerald-700">Будет импортировано</div>
-                  <div className="text-2xl font-bold text-emerald-700">{stats.selected}</div>
+                <div className="rounded-xl border bg-emerald-50 p-3 dark:bg-emerald-500/10">
+                  <div className="text-xs text-emerald-700 dark:text-emerald-300">Будет импортировано</div>
+                  <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{stats.selected}</div>
                 </div>
-                <div className="rounded-xl border bg-amber-50 p-3">
-                  <div className="text-xs text-amber-700">Возможные дубликаты</div>
-                  <div className="text-2xl font-bold text-amber-700">{stats.dups}</div>
+                <div className="rounded-xl border bg-amber-50 p-3 dark:bg-amber-500/10">
+                  <div className="text-xs text-amber-700 dark:text-amber-300">Возможные дубликаты</div>
+                  <div className="text-2xl font-bold text-amber-700 dark:text-amber-300">{stats.dups}</div>
                 </div>
-                <div className="rounded-xl border bg-rose-50 p-3">
-                  <div className="text-xs text-rose-700">Строки с ошибками</div>
-                  <div className="text-2xl font-bold text-rose-700">{stats.errors}</div>
+                <div className="rounded-xl border bg-rose-50 p-3 dark:bg-rose-500/10">
+                  <div className="text-xs text-rose-700 dark:text-rose-300">Строки с ошибками</div>
+                  <div className="text-2xl font-bold text-rose-700 dark:text-rose-300">{stats.errors}</div>
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -355,7 +355,7 @@ export function ImportWizard({
                     </thead>
                     <tbody>
                       {parsed.map((p) => (
-                        <tr key={p.index} className={cn("border-t", p.errors.length ? "bg-rose-50/60" : p.duplicateOf && "bg-amber-50/60")}>
+                        <tr key={p.index} className={cn("border-t", p.errors.length ? "bg-rose-50/60 dark:bg-rose-500/10" : p.duplicateOf && "bg-amber-50/60 dark:bg-amber-500/10")}>
                           <td className="px-2 py-1.5">
                             <Checkbox
                               checked={p.include && !p.errors.length}
@@ -372,18 +372,18 @@ export function ImportWizard({
                           </td>
                           <td className="px-2 py-1.5">
                             {p.errors.map((e) => (
-                              <div key={e} className="text-rose-600">
+                              <div key={e} className="text-rose-600 dark:text-rose-400">
                                 {e}
                               </div>
                             ))}
-                            {p.duplicateOf && <div className="text-amber-700">Похоже на «{p.duplicateOf}»</div>}
+                            {p.duplicateOf && <div className="text-amber-700 dark:text-amber-300">Похоже на «{p.duplicateOf}»</div>}
                             {p.warnings.map((w) => (
-                              <div key={w} className="text-amber-600">
+                              <div key={w} className="text-amber-600 dark:text-amber-400">
                                 {w}
                               </div>
                             ))}
                             {!p.errors.length && !p.duplicateOf && !p.warnings.length && (
-                              <span className="text-emerald-600">OK</span>
+                              <span className="text-emerald-600 dark:text-emerald-400">OK</span>
                             )}
                           </td>
                         </tr>
@@ -413,7 +413,7 @@ export function ImportWizard({
                     <AlertTriangle className="size-12 text-amber-500" />
                   )}
                   <div className="mt-4 text-lg font-semibold text-navy">Импортировано: {result.ok}</div>
-                  {result.failed > 0 && <div className="text-sm text-rose-600">Ошибок: {result.failed}</div>}
+                  {result.failed > 0 && <div className="text-sm text-rose-600 dark:text-rose-400">Ошибок: {result.failed}</div>}
                   {result.errors.map((e) => (
                     <div key={e} className="mt-1 max-w-lg text-xs text-muted-foreground">
                       {e}

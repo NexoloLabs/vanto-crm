@@ -24,7 +24,7 @@ export function PandaLogo({ className }: { className?: string }) {
 export function VantoBrand({ className, compact }: { className?: string; compact?: boolean }) {
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
-      <div className="grid size-10 place-items-center rounded-xl bg-white ring-1 ring-border shadow-(--shadow-card)">
+      <div className="grid size-10 place-items-center rounded-xl bg-card ring-1 ring-border shadow-(--shadow-card)">
         <PandaLogo className="size-8" />
       </div>
       {!compact && (

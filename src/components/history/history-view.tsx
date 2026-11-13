@@ -86,9 +86,9 @@ export function HistoryView() {
         <SimpleSelect className="h-10 md:w-52" value={filters.userId} onChange={set("userId")} options={userOptions} allowEmpty emptyLabel="Все пользователи" />
         <SimpleSelect className="h-10 md:w-60" value={filters.type} onChange={set("type")} options={types} allowEmpty emptyLabel="Все типы событий" />
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Input type="date" aria-label="С даты" className="h-10 w-40 bg-white" value={filters.from} onChange={(e) => set("from")(e.target.value)} />
+          <Input type="date" aria-label="С даты" className="h-10 w-40 bg-card" value={filters.from} onChange={(e) => set("from")(e.target.value)} />
           —
-          <Input type="date" aria-label="По дату" className="h-10 w-40 bg-white" value={filters.to} onChange={(e) => set("to")(e.target.value)} />
+          <Input type="date" aria-label="По дату" className="h-10 w-40 bg-card" value={filters.to} onChange={(e) => set("to")(e.target.value)} />
         </div>
         {filtered && (
           <Button variant="ghost" onClick={() => setFilters(EMPTY)}>

@@ -193,6 +193,55 @@ export function useAllowedUsers() {
   })
 }
 
+/** Обновление своего отображаемого имени (RLS разрешает менять только свой профиль) */
+export function useUpdateProfile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, full_name }: { id: string; full_name: string | null }) => {
+      unwrap(await createClient().from("profiles").update({ full_name }).eq("id", id).select("id"))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["profiles"] }),
+  })
+}
+
+export function useAddAllowedUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ email, role }: { email: string; role: "admin" | "member" }) => {
+      unwrap(
+        await createClient()
+          .from("allowed_users")
+          .insert({ email: email.trim().toLowerCase(), role, is_active: true })
+          .select("id")
+      )
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["allowed_users"] }),
+  })
+}
+
+export function useUpdateAllowedUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...values
+    }: { id: string; role?: "admin" | "member"; is_active?: boolean; display_name?: string | null }) => {
+      unwrap(await createClient().from("allowed_users").update(values).eq("id", id).select("id"))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["allowed_users"] }),
+  })
+}
+
+export function useDeleteAllowedUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      unwrap(await createClient().from("allowed_users").delete().eq("id", id).select("id"))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["allowed_users"] }),
+  })
+}
+
 export function useSettings<T = unknown>(key: string, fallback: T) {
   return useQuery({
     queryKey: ["settings", key],

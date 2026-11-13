@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
-import { Toaster } from "sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ThemeProvider, themeScript } from "@/components/providers/theme-provider"
+import { AppToaster } from "@/components/providers/app-toaster"
 import "./globals.css"
 
 const inter = Inter({
@@ -16,15 +17,21 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#f5f6fa",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f6fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c1020" },
+  ],
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ru" className={`${inter.variable} h-full antialiased`}>
+    <html lang="ru" suppressHydrationWarning className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full">
-        <TooltipProvider delay={200}>{children}</TooltipProvider>
-        <Toaster position="top-right" richColors closeButton />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <ThemeProvider>
+          <TooltipProvider delay={200}>{children}</TooltipProvider>
+          <AppToaster />
+        </ThemeProvider>
       </body>
     </html>
   )

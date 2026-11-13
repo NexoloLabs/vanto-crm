@@ -72,7 +72,7 @@ export function TemplatesView() {
       <div className="mb-4 space-y-3">
         <div className="relative max-w-md">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск шаблонов" className="h-10 bg-white pl-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск шаблонов" className="h-10 bg-card pl-9" />
         </div>
         <CategoryFilter
           categories={TEMPLATE_CATEGORIES}
@@ -278,7 +278,7 @@ function TemplateWorkspace({
         <div className="mt-1 flex justify-between text-xs text-muted-foreground">
           <span>
             {missing.length > 0 && text == null && (
-              <span className="text-amber-700">Не заполнено у компании: {missing.map((m) => `{{${m}}}`).join(", ")}</span>
+              <span className="text-amber-700 dark:text-amber-300">Не заполнено у компании: {missing.map((m) => `{{${m}}}`).join(", ")}</span>
             )}
           </span>
           <span className="tabular-nums">{message.length} симв.</span>
@@ -290,7 +290,7 @@ function TemplateWorkspace({
           <Button onClick={copy}>
             <Copy /> Копировать
           </Button>
-          <Button variant="outline" className="bg-white" onClick={personalize} disabled={generate.isPending || notConfigured}>
+          <Button variant="outline" className="bg-card" onClick={personalize} disabled={generate.isPending || notConfigured}>
             {generate.isPending ? <Loader2 className="animate-spin" /> : <Wand2 />} Персонализировать с AI
           </Button>
           {company && <SentActions company={company} category={template.category} />}
@@ -327,12 +327,12 @@ function SentActions({ company, category }: { company: Company; category: string
   return (
     <>
       {tg && (
-        <Button variant="outline" className="bg-white" render={<a href={tg} target="_blank" rel="noreferrer" />} nativeButton={false}>
+        <Button variant="outline" className="bg-card" render={<a href={tg} target="_blank" rel="noreferrer" />} nativeButton={false}>
           <Send /> Открыть Telegram
         </Button>
       )}
       {nextStatus && (
-        <Button variant="outline" className="bg-white" onClick={markSent} disabled={done || update.isPending}>
+        <Button variant="outline" className="bg-card" onClick={markSent} disabled={done || update.isPending}>
           <Check /> {done ? "Отмечено" : "Отметить как отправленное"}
         </Button>
       )}

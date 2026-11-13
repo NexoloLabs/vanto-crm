@@ -37,7 +37,7 @@ export default async function AuthErrorPage(props: PageProps<"/auth/error">) {
           <PandaLogo className="size-10" />
           <span className="text-lg font-bold text-navy">Vanto CRM</span>
         </div>
-        <div className="mx-auto mt-6 grid size-14 place-items-center rounded-2xl bg-rose-50 text-rose-600">
+        <div className="mx-auto mt-6 grid size-14 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
           <ShieldAlert className="size-7" />
         </div>
         <h1 className="mt-4 text-xl font-bold text-navy">{msg.title}</h1>

@@ -10,6 +10,7 @@ import { useCurrentUser } from "@/components/providers/app-providers"
 import { GlobalSearch } from "./global-search"
 import { NotificationsBell } from "./notifications-bell"
 import { SidebarContent } from "./sidebar"
+import { ThemeToggle } from "./theme-toggle"
 
 export function Header() {
   const [open, setOpen] = useState(false)
@@ -21,7 +22,7 @@ export function Header() {
         <Button
           variant="outline"
           size="icon"
-          className="size-10 rounded-xl bg-white lg:hidden"
+          className="size-10 rounded-xl bg-card lg:hidden"
           onClick={() => setOpen(true)}
           aria-label="Открыть меню"
         >
@@ -45,6 +46,7 @@ export function Header() {
         >
           <Plus className="size-4" /> Компания
         </Button>
+        <ThemeToggle />
         <NotificationsBell />
         <Link href="/settings" className="hidden rounded-full sm:block" aria-label="Профиль">
           <UserAvatar name={user.profile.full_name || user.email} src={user.profile.avatar_url} className="size-10" />

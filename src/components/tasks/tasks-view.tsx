@@ -132,7 +132,7 @@ export function TasksView() {
         }
       />
 
-      <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-border">
+      <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-card p-1 ring-1 ring-border">
         {VIEWS.map((v) => (
           <button
             key={v.value}
@@ -149,7 +149,7 @@ export function TasksView() {
                 view === v.value
                   ? "bg-white/20"
                   : v.value === "overdue" && counts.overdue > 0
-                    ? "bg-rose-100 text-rose-700"
+                    ? "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
                     : "bg-muted"
               )}
             >
@@ -162,7 +162,7 @@ export function TasksView() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск по задачам и компаниям" className="h-10 bg-white pl-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск по задачам и компаниям" className="h-10 bg-card pl-9" />
         </div>
         <SimpleSelect className="h-10 sm:w-56" value={category} onChange={setCategory} options={TASK_CATEGORIES} allowEmpty emptyLabel="Все категории" />
         <SimpleSelect className="h-10 sm:w-44" value={priority} onChange={setPriority} options={TASK_PRIORITIES} allowEmpty emptyLabel="Любой приоритет" />
@@ -196,7 +196,7 @@ export function TasksView() {
             const done = t.status === "done"
             const assignee = profileName(t.assigned_to)
             return (
-              <li key={t.id} className={cn("group flex items-start gap-3 px-4 py-3 transition hover:bg-muted/30", overdue && "bg-rose-50/50")}>
+              <li key={t.id} className={cn("group flex items-start gap-3 px-4 py-3 transition hover:bg-muted/30", overdue && "bg-rose-50/50 dark:bg-rose-500/10")}>
                 <Checkbox
                   className="mt-1"
                   checked={done}
@@ -210,7 +210,7 @@ export function TasksView() {
                   <div className={cn("font-medium text-navy", done && "text-muted-foreground line-through")}>{t.title}</div>
                   {t.description && <div className="line-clamp-1 text-sm text-muted-foreground">{t.description}</div>}
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <span className={cn("inline-flex items-center gap-1", overdue && "font-semibold text-rose-600")}>
+                    <span className={cn("inline-flex items-center gap-1", overdue && "font-semibold text-rose-600 dark:text-rose-400")}>
                       <Clock className="size-3.5" />
                       {t.due_date ? format(parseISO(t.due_date), "d MMMM, EEEEEE", { locale: ru }) : "Без даты"}
                       {t.due_time && ` · ${t.due_time.slice(0, 5)}`}

@@ -42,7 +42,7 @@ export function SimpleSelect({
       onValueChange={(v) => onChange((v as string | null) ?? "")}
       disabled={disabled}
     >
-      <SelectTrigger id={id} size={size} className={cn("w-full bg-white", className)}>
+      <SelectTrigger id={id} size={size} className={cn("w-full bg-card", className)}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} className="max-h-80">

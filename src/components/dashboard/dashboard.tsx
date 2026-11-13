@@ -104,7 +104,7 @@ export function Dashboard() {
           <p className="mt-1 text-sm text-muted-foreground">{formatLongDate()} · вот что происходит в вашей CRM</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="h-10 rounded-xl bg-white" onClick={() => setTaskOpen(true)}>
+          <Button variant="outline" className="h-10 rounded-xl bg-card" onClick={() => setTaskOpen(true)}>
             <ListChecks /> Задача
           </Button>
           <Button className="h-10 rounded-xl" render={<Link href="/companies?new=1" />} nativeButton={false}>
@@ -413,17 +413,23 @@ function DashboardBody({ companies, tasks, payments }: { companies: Company[]; t
                     <stop offset="100%" stopColor="#4f5bf0" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e7e9f2" vertical={false} />
-                <XAxis dataKey="week" tick={{ fontSize: 11, fill: "#7a8199" }} tickLine={false} axisLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis dataKey="week" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} />
                 <YAxis
-                  tick={{ fontSize: 11, fill: "#7a8199" }}
+                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}к` : String(v))}
                 />
                 <Tooltip
                   formatter={(v) => [formatMoney(Number(v), "0 ₽"), "Выручка"]}
-                  contentStyle={{ borderRadius: 12, border: "1px solid #e7e9f2", fontSize: 12 }}
+                  contentStyle={{
+                    borderRadius: 12,
+                    border: "1px solid var(--border)",
+                    fontSize: 12,
+                    background: "var(--card)",
+                    color: "var(--card-foreground)",
+                  }}
                 />
                 <Area type="monotone" dataKey="revenue" stroke="#4f5bf0" strokeWidth={2.5} fill="url(#dash-rev)" />
               </AreaChart>
@@ -454,7 +460,7 @@ function TodayTasks({ tasks }: { tasks: Task[] }) {
         <div className="flex items-center gap-2">
           <h2 className="font-semibold text-navy">Задачи на сегодня</h2>
           {overdue > 0 && (
-            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
               просрочено: {overdue}
             </span>
           )}
@@ -492,7 +498,7 @@ function TodayTasks({ tasks }: { tasks: Task[] }) {
                 <span
                   className={cn(
                     "flex shrink-0 items-center gap-1 text-xs tabular-nums",
-                    isOverdue ? "font-medium text-rose-600" : "text-muted-foreground"
+                    isOverdue ? "font-medium text-rose-600 dark:text-rose-400" : "text-muted-foreground"
                   )}
                 >
                   <Clock className="size-3.5" />

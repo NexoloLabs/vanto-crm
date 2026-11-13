@@ -110,7 +110,7 @@ export function AIAnalysisView() {
                 {company.website ? (
                   <div className="mt-1 truncate text-xs text-muted-foreground">Сайт: {company.website}</div>
                 ) : (
-                  <div className="mt-1 text-xs text-amber-700">Сайт не указан — анализ будет только по данным CRM</div>
+                  <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">Сайт не указан — анализ будет только по данным CRM</div>
                 )}
               </div>
             )}

@@ -43,9 +43,9 @@ export function ScoreBadge({ score, showLabel }: { score: number | null | undefi
 
 export function PaidBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; className: string }> = {
-    yes: { label: "Да", className: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" },
-    partial: { label: "Частично", className: "bg-amber-50 text-amber-700 ring-amber-600/20" },
-    no: { label: "Нет", className: "bg-slate-100 text-slate-600 ring-slate-500/15" },
+    yes: { label: "Да", className: "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25" },
+    partial: { label: "Частично", className: "bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25" },
+    no: { label: "Нет", className: "bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-slate-500/15 dark:text-slate-300 dark:ring-slate-400/25" },
   }
   const v = map[status] ?? map.no!
   return <span className={cn(base, v.className)}>{v.label}</span>

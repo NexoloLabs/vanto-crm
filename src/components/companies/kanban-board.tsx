@@ -43,12 +43,16 @@ function group(companies: Company[]): Columns {
   return out
 }
 
+function sameColumns(a: Columns, b: Columns) {
+  return COMPANY_STATUSES.every((s) => a[s.value].join("|") === b[s.value].join("|"))
+}
+
 function CardBody({ c, handlers, dragging }: { c: Company; handlers?: RowActionHandlers; dragging?: boolean }) {
   const overdue = c.next_step_date && c.next_step_date < todayISO()
   return (
     <div
       className={cn(
-        "group rounded-xl border bg-white p-3 shadow-(--shadow-card) transition-shadow",
+        "group rounded-xl border bg-card p-3 shadow-(--shadow-card) transition-shadow",
         dragging ? "rotate-2 shadow-(--shadow-float) ring-2 ring-primary/30" : "hover:shadow-(--shadow-float)"
       )}
     >
@@ -96,7 +100,7 @@ function CardBody({ c, handlers, dragging }: { c: Company; handlers?: RowActionH
         <ScoreBadge score={c.ai_score} />
       </div>
       {c.next_step && (
-        <div className={cn("mt-2 flex items-start gap-1 border-t pt-2 text-xs", overdue ? "text-rose-600" : "text-muted-foreground")}>
+        <div className={cn("mt-2 flex items-start gap-1 border-t pt-2 text-xs", overdue ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground")}>
           <CalendarClock className="mt-px size-3.5 shrink-0" />
           <span className="line-clamp-2">
             {c.next_step_date && <b className="font-medium">{formatDate(c.next_step_date)} · </b>}
@@ -138,11 +142,11 @@ function Column({
   const items = ids.map((id) => byId.get(id)).filter((c): c is Company => Boolean(c))
   const sum = items.reduce((s, c) => s + Number(c.proposed_price ?? 0), 0)
   return (
-    <div className="flex w-[280px] shrink-0 flex-col rounded-2xl bg-[#eef0f7]/70">
+    <div className="flex w-[280px] shrink-0 flex-col rounded-2xl bg-muted/60">
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <span className="size-2.5 rounded-full" style={{ background: status.color }} />
         <span className="truncate text-[13px] font-semibold text-navy">{status.label}</span>
-        <span className="rounded-full bg-white px-1.5 text-[11px] font-semibold text-muted-foreground">{items.length}</span>
+        <span className="rounded-full bg-card px-1.5 text-[11px] font-semibold text-muted-foreground">{items.length}</span>
         {sum > 0 && <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">{formatMoney(sum)}</span>}
       </div>
       <div
@@ -173,10 +177,15 @@ export function KanbanBoard({ companies, handlers }: { companies: Company[]; han
   const [activeId, setActiveId] = useState<string | null>(null)
   const change = useChangeStatus()
 
-  // Синхронизация с данными, когда не идёт перетаскивание
+  // Синхронизация с данными сервера. Пока идёт перетаскивание или не завершилась
+  // мутация смены статуса, локальный порядок колонок считается источником правды:
+  // иначе сразу после drop колонки успевали откатиться к старым данным и карточка
+  // «улетала» назад (анимация возвращения) до прихода ответа сервера.
   useEffect(() => {
-    if (!activeId) setColumns(group(companies))
-  }, [companies, activeId])
+    if (activeId || change.isPending) return
+    const next = group(companies)
+    setColumns((prev) => (sameColumns(prev, next) ? prev : next))
+  }, [companies, activeId, change.isPending])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -254,7 +263,8 @@ export function KanbanBoard({ companies, handlers }: { companies: Company[]; han
         }
       }
     } catch {
-      setColumns(group(companies))
+      // Сервер отклонил изменение: кеш откатит onError мутации (с тостом),
+      // а колонки вернутся к серверным данным через эффект синхронизации выше.
     }
   }
 

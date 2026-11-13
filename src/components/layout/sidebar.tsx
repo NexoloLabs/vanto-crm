@@ -77,7 +77,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                         </span>
                       )}
                       {item.href === "/ai-analysis" && (
-                        <span className="ml-auto rounded-md bg-violet-100 px-1.5 py-px text-[10px] font-semibold text-violet-700">
+                        <span className="ml-auto rounded-md bg-violet-100 px-1.5 py-px text-[10px] font-semibold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
                           AI
                         </span>
                       )}

@@ -64,7 +64,7 @@ export function ProductsView() {
       <div className="mb-5 flex flex-col gap-2 lg:flex-row lg:items-center">
         <div className="relative flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск по названию, нише, проблеме" className="h-10 bg-white pl-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск по названию, нише, проблеме" className="h-10 bg-card pl-9" />
         </div>
         <SimpleSelect className="h-10 lg:w-56" value={category} onChange={setCategory} options={PRODUCT_CATEGORIES} allowEmpty emptyLabel="Все категории" />
         <SimpleSelect className="h-10 lg:w-48" value={complexity} onChange={setComplexity} options={COMPLEXITY} allowEmpty emptyLabel="Любая сложность" />
@@ -110,7 +110,7 @@ export function ProductsView() {
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     <Pill className="bg-accent text-primary ring-primary/15">{labelOf(PRODUCT_CATEGORIES, p.category)}</Pill>
                     <ComplexityBadge value={p.complexity} />
-                    {!p.is_active && <Pill className="bg-slate-100 text-slate-600 ring-slate-500/15">Неактивен</Pill>}
+                    {!p.is_active && <Pill className="bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-slate-500/15 dark:text-slate-300 dark:ring-slate-400/25">Неактивен</Pill>}
                   </div>
                 </div>
                 <div className="flex shrink-0">

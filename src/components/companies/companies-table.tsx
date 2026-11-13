@@ -134,7 +134,7 @@ export function CompaniesTable({
     return style
   }
 
-  const stickyBg = "bg-white group-hover/row:bg-[#f7f8fd] group-data-[selected=true]/row:bg-accent"
+  const stickyBg = "bg-card group-hover/row:bg-muted/60 group-data-[selected=true]/row:bg-accent"
 
   return (
     <div className="vanto-card overflow-hidden">
@@ -142,7 +142,7 @@ export function CompaniesTable({
         <table className="border-separate border-spacing-0 text-[13px]" style={{ width: totalWidth, minWidth: "100%" }}>
           <thead>
             <tr className="text-left text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
-              <th className="sticky left-0 z-3 border-b bg-[#fafbfe] px-3 py-3" style={{ width: SELECT_W, minWidth: SELECT_W }}>
+              <th className="sticky left-0 z-3 border-b bg-muted/50 px-3 py-3" style={{ width: SELECT_W, minWidth: SELECT_W }}>
                 <Checkbox
                   checked={allOnPage}
                   indeterminate={!allOnPage && someOnPage}
@@ -157,7 +157,7 @@ export function CompaniesTable({
                     key={c.id}
                     style={{ ...cellStyle(c), zIndex: c.id in leftOffsets ? 3 : 1 }}
                     className={cn(
-                      "group/th relative border-b bg-[#fafbfe] px-3 py-3 whitespace-nowrap select-none",
+                      "group/th relative border-b bg-muted/50 px-3 py-3 whitespace-nowrap select-none",
                       c.id === lastPinned && "shadow-[inset_-1px_0_0_var(--border)]"
                     )}
                   >
@@ -194,7 +194,7 @@ export function CompaniesTable({
                   </th>
                 )
               })}
-              <th className="sticky right-0 z-3 border-b bg-[#fafbfe]" style={{ width: ACTIONS_W, minWidth: ACTIONS_W }} />
+              <th className="sticky right-0 z-3 border-b bg-muted/50" style={{ width: ACTIONS_W, minWidth: ACTIONS_W }} />
             </tr>
           </thead>
           <tbody>
@@ -228,7 +228,7 @@ export function CompaniesTable({
                       style={cellStyle(c)}
                       className={cn(
                         "overflow-hidden border-b px-3 py-2.5 text-navy/90",
-                        c.id in leftOffsets ? stickyBg : "group-hover/row:bg-[#f7f8fd] group-data-[selected=true]/row:bg-accent",
+                        c.id in leftOffsets ? stickyBg : "group-hover/row:bg-muted/60 group-data-[selected=true]/row:bg-accent",
                         c.id === lastPinned && "shadow-[inset_-1px_0_0_var(--border)]"
                       )}
                     >

@@ -34,10 +34,10 @@ function Plain({ text }: { text: string | null | undefined }) {
 
 const demoClass: Record<string, string> = {
   none: "text-muted-foreground",
-  in_progress: "text-amber-600",
-  ready: "text-violet-600",
-  sent: "text-blue-600",
-  done: "text-emerald-600",
+  in_progress: "text-amber-600 dark:text-amber-400",
+  ready: "text-violet-600 dark:text-violet-400",
+  sent: "text-blue-600 dark:text-blue-400",
+  done: "text-emerald-600 dark:text-emerald-400",
 }
 
 const lower = (v: string | null) => (v ? v.toLowerCase() : null)
@@ -54,7 +54,7 @@ export const COMPANY_COLUMNS: CompanyColumn[] = [
     render: (c) => (
       <Link href={`/companies/${c.id}`} className="block truncate font-semibold text-navy hover:text-primary" title={c.name}>
         {c.name}
-        {c.is_demo && <span className="ml-1.5 rounded bg-amber-100 px-1 py-px text-[10px] font-medium text-amber-700">демо</span>}
+        {c.is_demo && <span className="ml-1.5 rounded bg-amber-100 px-1 py-px text-[10px] font-medium text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">демо</span>}
       </Link>
     ),
   },

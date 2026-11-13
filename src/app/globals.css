@@ -50,8 +50,6 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --shadow-card: 0 1px 2px rgb(16 24 64 / 0.04), 0 4px 16px -6px rgb(16 24 64 / 0.08);
-  --shadow-float: 0 12px 40px -12px rgb(16 24 64 / 0.22);
 }
 
 :root {
@@ -91,6 +89,51 @@
   --sidebar-accent-foreground: #3a43c9;
   --sidebar-border: #e9ebf2;
   --sidebar-ring: #7c86f5;
+  --shadow-card: 0 1px 2px rgb(16 24 64 / 0.04), 0 4px 16px -6px rgb(16 24 64 / 0.08);
+  --shadow-float: 0 12px 40px -12px rgb(16 24 64 / 0.22);
+}
+
+/* ---------------------------------------------------------------------
+   Тёмная тема: класс .dark на <html>
+   --------------------------------------------------------------------- */
+.dark {
+  --background: #0c1020;
+  --foreground: #e6e9f7;
+  --card: #141a2d;
+  --card-foreground: #e6e9f7;
+  --popover: #171d31;
+  --popover-foreground: #e6e9f7;
+  --primary: #6b76ff;
+  --primary-foreground: #ffffff;
+  --secondary: #1b2136;
+  --secondary-foreground: #d6dbef;
+  --muted: #1a2136;
+  --muted-foreground: #99a1c0;
+  --accent: #1e2745;
+  --accent-foreground: #b9c2ff;
+  --destructive: #f4575d;
+  --border: #262e47;
+  --input: #2e3752;
+  --ring: #6b76ff;
+  --navy: #e6e9f7;
+  --violet: #a78bfa;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --chart-1: #6b76ff;
+  --chart-2: #a78bfa;
+  --chart-3: #34d399;
+  --chart-4: #fbbf24;
+  --chart-5: #f472b6;
+  --sidebar: #101529;
+  --sidebar-foreground: #b6bdd8;
+  --sidebar-primary: #6b76ff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1e2745;
+  --sidebar-accent-foreground: #b9c2ff;
+  --sidebar-border: #222a42;
+  --sidebar-ring: #6b76ff;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px -6px rgb(0 0 0 / 0.5);
+  --shadow-float: 0 12px 40px -12px rgb(0 0 0 / 0.65);
 }
 
 @layer base {
@@ -109,7 +152,7 @@
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: #cfd3e1 transparent;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
   }
 }
 
@@ -122,6 +165,9 @@
   }
   .vanto-gradient-soft {
     background-image: linear-gradient(135deg, #eef0fe 0%, #f3edff 100%);
+  }
+  .dark .vanto-gradient-soft {
+    background-image: linear-gradient(135deg, #1d2542 0%, #251d43 100%);
   }
   .chevron {
     clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%, 14px 50%);
@@ -143,7 +189,10 @@
 }
 
 .animate-fade-up {
-  animation: fade-up 0.35s ease-out both;
+  /* backwards, а не both: иначе после анимации на элементе остаётся
+     transform: translateY(0) и он становится containing block для
+     position: fixed — из-за этого DragOverlay в канбане улетал от курсора */
+  animation: fade-up 0.35s ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

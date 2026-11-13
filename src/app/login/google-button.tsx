@@ -47,7 +47,7 @@ export function GoogleButton({ next }: { next?: string }) {
       onClick={signIn}
       disabled={loading}
       variant="outline"
-      className="h-12 w-full gap-3 rounded-xl border-border bg-white text-[15px] font-semibold text-navy shadow-(--shadow-card) hover:bg-muted"
+      className="h-12 w-full gap-3 rounded-xl border-border bg-card text-[15px] font-semibold text-navy shadow-(--shadow-card) hover:bg-muted"
     >
       {loading ? <Loader2 className="size-5 animate-spin" /> : <GoogleIcon />}
       Продолжить с Google

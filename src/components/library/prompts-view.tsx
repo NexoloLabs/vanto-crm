@@ -64,7 +64,7 @@ export function PromptsView() {
       <div className="mb-4 space-y-3">
         <div className="relative max-w-md">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск промптов" className="h-10 bg-white pl-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск промптов" className="h-10 bg-card pl-9" />
         </div>
         <CategoryFilter
           categories={PROMPT_CATEGORIES}
@@ -260,7 +260,7 @@ function PromptDetail({
           {filled}
         </pre>
         {missing.length > 0 && (
-          <p className="mt-2 text-xs text-amber-700">
+          <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
             У компании не заполнено: {missing.map((m) => `{{${m}}}`).join(", ")} — AI учтёт, что данных нет.
           </p>
         )}
@@ -272,7 +272,7 @@ function PromptDetail({
             <Button onClick={run} disabled={generate.isPending}>
               {generate.isPending ? <Loader2 className="animate-spin" /> : <Play />} Запустить с AI
             </Button>
-            <Button variant="outline" className="bg-white" onClick={() => copy(filled)}>
+            <Button variant="outline" className="bg-card" onClick={() => copy(filled)}>
               <Copy /> Скопировать промпт
             </Button>
           </div>

@@ -173,7 +173,7 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
             }
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-              active ? "border-primary bg-primary/10 text-primary" : "bg-white text-navy/80 hover:border-primary/40"
+              active ? "border-primary bg-primary/10 text-primary" : "bg-card text-navy/80 hover:border-primary/40"
             )}
           >
             <span className="size-2 rounded-full" style={{ background: s.color }} />
@@ -196,7 +196,7 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
         }
         actions={
           <>
-            <div className="flex rounded-lg border bg-white p-0.5">
+            <div className="flex rounded-lg border bg-card p-0.5">
               <Button
                 size="sm"
                 variant={view === "table" ? "secondary" : "ghost"}
@@ -251,7 +251,7 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
             value={filters.q}
             onChange={(e) => update({ q: e.target.value })}
             placeholder="Поиск по названию, нише, городу, контактам, заметкам…"
-            className="h-9 bg-white pl-9"
+            className="h-9 bg-card pl-9"
           />
           {filters.q && (
             <button
@@ -266,7 +266,7 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Popover>
-            <PopoverTrigger render={<Button variant="outline" className="bg-white" />}>
+            <PopoverTrigger render={<Button variant="outline" className="bg-card" />}>
               <Filter /> Фильтры
               {filterCount > 0 && (
                 <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-white">{filterCount}</span>
@@ -323,7 +323,7 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
 
           {view === "table" && (
             <Popover>
-              <PopoverTrigger render={<Button variant="outline" className="bg-white" />}>
+              <PopoverTrigger render={<Button variant="outline" className="bg-card" />}>
                 <Columns3 /> Колонки
               </PopoverTrigger>
               <PopoverContent align="end" className="w-[300px] p-0">
@@ -398,7 +398,7 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
         <div className="sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-accent px-3 py-2 shadow-(--shadow-card)">
           <span className="text-sm font-medium text-primary">Выбрано: {selected.size}</span>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="sm" variant="outline" className="bg-white" />}>
+            <DropdownMenuTrigger render={<Button size="sm" variant="outline" className="bg-card" />}>
               <Tag /> Изменить статус
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-56">
@@ -410,10 +410,10 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button size="sm" variant="outline" className="bg-white" onClick={() => doExport("xlsx", true)}>
+          <Button size="sm" variant="outline" className="bg-card" onClick={() => doExport("xlsx", true)}>
             <Download /> Экспорт
           </Button>
-          <Button size="sm" variant="outline" className="bg-white text-rose-600 hover:text-rose-700" onClick={() => setBulkDelete(true)}>
+          <Button size="sm" variant="outline" className="bg-card text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300" onClick={() => setBulkDelete(true)}>
             <Trash2 /> Удалить
           </Button>
           <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSelected(new Set())}>

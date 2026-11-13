@@ -31,7 +31,7 @@ export function CategoryFilter({
             "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 transition",
             value === c.value
               ? "bg-primary text-primary-foreground ring-primary"
-              : "bg-white text-muted-foreground ring-border hover:text-navy"
+              : "bg-card text-muted-foreground ring-border hover:text-navy"
           )}
         >
           {c.value === "__fav" && <Star className="size-3.5" />}

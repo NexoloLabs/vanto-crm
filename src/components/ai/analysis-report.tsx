@@ -20,15 +20,15 @@ import { scoreCategory } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 
 const EVIDENCE: Record<AnalysisProblem["evidence_type"], { label: string; className: string }> = {
-  fact: { label: "Факт", className: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" },
-  assumption: { label: "Предположение", className: "bg-amber-50 text-amber-700 ring-amber-600/20" },
-  needs_verification: { label: "Нужно проверить", className: "bg-sky-50 text-sky-700 ring-sky-600/20" },
+  fact: { label: "Факт", className: "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25" },
+  assumption: { label: "Предположение", className: "bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25" },
+  needs_verification: { label: "Нужно проверить", className: "bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/25" },
 }
 
 const PRIORITY: Record<string, { label: string; className: string }> = {
-  high: { label: "Высокий приоритет", className: "bg-rose-50 text-rose-700 ring-rose-600/20" },
-  medium: { label: "Средний приоритет", className: "bg-blue-50 text-blue-700 ring-blue-600/15" },
-  low: { label: "Низкий приоритет", className: "bg-slate-100 text-slate-600 ring-slate-500/15" },
+  high: { label: "Высокий приоритет", className: "bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-400/25" },
+  medium: { label: "Средний приоритет", className: "bg-blue-50 text-blue-700 ring-blue-600/15 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-400/25" },
+  low: { label: "Низкий приоритет", className: "bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-slate-500/15 dark:text-slate-300 dark:ring-slate-400/25" },
 }
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : [])
@@ -80,20 +80,20 @@ export function AnalysisReport({ analysis, products = [] }: { analysis: Analysis
       </Section>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
-          <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-emerald-800">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-500/25 dark:bg-emerald-500/10">
+          <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
             <CheckCircle2 className="size-4" /> Факты
           </div>
           <List items={arr(r.facts)} empty="Подтверждённых фактов мало" />
         </div>
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
-          <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-amber-800">
+        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-500/25 dark:bg-amber-500/10">
+          <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-amber-800 dark:text-amber-300">
             <Lightbulb className="size-4" /> Предположения
           </div>
           <List items={arr(r.assumptions)} empty="—" />
         </div>
-        <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4">
-          <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-sky-800">
+        <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 dark:border-sky-500/25 dark:bg-sky-500/10">
+          <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-sky-800 dark:text-sky-300">
             <CircleHelp className="size-4" /> Нужно проверить
           </div>
           <List items={arr(r.to_verify)} empty="—" />
@@ -117,7 +117,7 @@ export function AnalysisReport({ analysis, products = [] }: { analysis: Analysis
             {problems.map((p, i) => {
               const ev = EVIDENCE[p.evidence_type] ?? EVIDENCE.assumption
               return (
-                <div key={i} className="rounded-xl border bg-white p-4">
+                <div key={i} className="rounded-xl border bg-card p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 font-medium text-navy">
                       <AlertTriangle className="size-4 shrink-0 text-amber-500" /> {p.title}
@@ -155,15 +155,15 @@ export function AnalysisReport({ analysis, products = [] }: { analysis: Analysis
               const product = s.catalog_product_id ? productMap.get(s.catalog_product_id) : undefined
               const pr = PRIORITY[s.priority] ?? PRIORITY.medium!
               return (
-                <div key={i} className="rounded-xl border bg-white p-4">
+                <div key={i} className="rounded-xl border bg-card p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-navy">{s.name}</span>
                     {s.is_new_product ? (
-                      <Pill className="bg-violet-50 text-violet-700 ring-violet-600/20">
+                      <Pill className="bg-violet-50 text-violet-700 ring-violet-600/20 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-400/25">
                         <PackagePlus className="size-3" /> Новый продукт
                       </Pill>
                     ) : (
-                      <Pill className="bg-emerald-50 text-emerald-700 ring-emerald-600/20">
+                      <Pill className="bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25">
                         <PackageCheck className="size-3" /> Из каталога{product ? `: ${product.name}` : ""}
                       </Pill>
                     )}
@@ -247,7 +247,7 @@ export function AnalysisReport({ analysis, products = [] }: { analysis: Analysis
           <ul className="space-y-0.5">
             {analysis.sources.map((s, i) => (
               <li key={i} className="flex gap-1.5">
-                <span className={cn(s.status === "ok" ? "text-emerald-600" : "text-amber-600")}>●</span>
+                <span className={cn(s.status === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")}>●</span>
                 <a href={s.url} target="_blank" rel="noreferrer" className="truncate hover:text-primary hover:underline">
                   {s.title || s.url}
                 </a>
@@ -270,9 +270,9 @@ export function LeadScoreCard({ data, scoredAt, compact }: { data: LeadScoreData
       <div className="flex items-center gap-4">
         <div
           className="grid size-20 shrink-0 place-items-center rounded-full"
-          style={{ background: `conic-gradient(${color} ${pct * 3.6}deg, #eceef5 0deg)` }}
+          style={{ background: `conic-gradient(${color} ${pct * 3.6}deg, var(--muted) 0deg)` }}
         >
-          <div className="grid size-[64px] place-items-center rounded-full bg-white text-xl font-bold tabular-nums text-navy">
+          <div className="grid size-[64px] place-items-center rounded-full bg-card text-xl font-bold tabular-nums text-navy">
             {data.score}
           </div>
         </div>
@@ -287,11 +287,11 @@ export function LeadScoreCard({ data, scoredAt, compact }: { data: LeadScoreData
       {!compact && (
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <div className="mb-1.5 text-xs font-semibold text-emerald-700">Положительные факторы</div>
+            <div className="mb-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Положительные факторы</div>
             <List items={arr(data.positives)} empty="—" />
           </div>
           <div>
-            <div className="mb-1.5 text-xs font-semibold text-rose-700">Риски</div>
+            <div className="mb-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300">Риски</div>
             <List items={arr(data.risks)} empty="—" />
           </div>
           <div>
@@ -306,15 +306,15 @@ export function LeadScoreCard({ data, scoredAt, compact }: { data: LeadScoreData
 
 export function AINotConfigured({ className }: { className?: string }) {
   return (
-    <div className={cn("rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800", className)}>
+    <div className={cn("rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300", className)}>
       <div className="font-semibold">AI не подключён</div>
       <p className="mt-1">
         Не задана переменная окружения <code>OPENAI_API_KEY</code>. Добавьте её в <code>.env.local</code> или в Vercel →
         Settings → Environment Variables и перезапустите приложение. Без ключа AI-функции не выдают ответов — CRM не
         подставляет выдуманные результаты.
       </p>
-      <Link href="/settings?tab=ai" className="mt-2 inline-block font-medium underline">
-        Настройки AI
+      <Link href="/settings#integrations" className="mt-2 inline-block font-medium underline">
+        Состояние интеграций
       </Link>
     </div>
   )

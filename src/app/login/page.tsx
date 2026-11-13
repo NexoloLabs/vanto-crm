@@ -27,7 +27,7 @@ export default async function LoginPage(props: PageProps<"/login">) {
 
       <div className="vanto-card animate-fade-up relative w-full max-w-[420px] p-8 sm:p-10">
         <div className="flex flex-col items-center text-center">
-          <div className="grid size-20 place-items-center rounded-3xl bg-white ring-1 ring-border shadow-(--shadow-float)">
+          <div className="grid size-20 place-items-center rounded-3xl bg-card ring-1 ring-border shadow-(--shadow-float)">
             <PandaLogo className="size-14" />
           </div>
           <h1 className="mt-5 text-2xl font-bold tracking-tight text-navy">Vanto CRM</h1>
@@ -40,7 +40,7 @@ export default async function LoginPage(props: PageProps<"/login">) {
           {configured ? (
             <GoogleButton next={next} />
           ) : (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300">
               Supabase ещё не настроен. Укажите <code>NEXT_PUBLIC_SUPABASE_URL</code> и{" "}
               <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> в переменных окружения (см. README).
             </div>

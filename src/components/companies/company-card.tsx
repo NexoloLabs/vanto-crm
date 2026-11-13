@@ -179,7 +179,7 @@ function CardHeader({ company, handlers }: { company: Company; handlers: ReturnT
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-xl font-bold tracking-tight text-navy sm:text-2xl">{company.name}</h1>
               <span className="text-sm text-muted-foreground">#{company.number}</span>
-              {company.is_demo && <Pill className="bg-slate-100 text-slate-600 ring-slate-500/15">Демо-данные</Pill>}
+              {company.is_demo && <Pill className="bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-slate-500/15 dark:text-slate-300 dark:ring-slate-400/25">Демо-данные</Pill>}
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <StatusBadge status={company.status} />
@@ -189,16 +189,16 @@ function CardHeader({ company, handlers }: { company: Company; handlers: ReturnT
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" className="bg-white" onClick={() => handlers.onEdit(company)}>
+          <Button variant="outline" className="bg-card" onClick={() => handlers.onEdit(company)}>
             <Pencil /> Редактировать
           </Button>
-          <Button variant="outline" className="bg-white" render={<Link href={`/ai-analysis?company=${company.id}`} />} nativeButton={false}>
+          <Button variant="outline" className="bg-card" render={<Link href={`/ai-analysis?company=${company.id}`} />} nativeButton={false}>
             <Sparkles /> AI-анализ
           </Button>
-          <Button variant="outline" className="bg-white" render={<Link href={`/templates?company=${company.id}`} />} nativeButton={false}>
+          <Button variant="outline" className="bg-card" render={<Link href={`/templates?company=${company.id}`} />} nativeButton={false}>
             <MessageSquareText /> Сообщение
           </Button>
-          <Button variant="outline" className="bg-white" onClick={() => handlers.onTask(company)}>
+          <Button variant="outline" className="bg-card" onClick={() => handlers.onTask(company)}>
             <ListPlus /> Задача
           </Button>
           <div className="w-48">
@@ -211,7 +211,7 @@ function CardHeader({ company, handlers }: { company: Company; handlers: ReturnT
           <Button onClick={() => handlers.onPayment(company)}>
             <Banknote /> Оплата
           </Button>
-          <Button variant="outline" size="icon" className="bg-white" onClick={() => copyContacts(company)} aria-label="Копировать контакты">
+          <Button variant="outline" size="icon" className="bg-card" onClick={() => copyContacts(company)} aria-label="Копировать контакты">
             <Copy />
           </Button>
           <CompanyRowActions company={company} handlers={handlers} hideOpen />
@@ -464,7 +464,7 @@ function TasksBlock({ company }: { company: Company }) {
                     {t.title}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    <span className={cn("inline-flex items-center gap-1", overdue && "font-medium text-rose-600")}>
+                    <span className={cn("inline-flex items-center gap-1", overdue && "font-medium text-rose-600 dark:text-rose-400")}>
                       <Clock className="size-3" />
                       {t.due_date ? formatDate(t.due_date) : "без даты"}
                       {t.due_time && ` ${t.due_time.slice(0, 5)}`}

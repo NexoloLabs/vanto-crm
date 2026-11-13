@@ -29,7 +29,7 @@ export function EmptyState({
 
 export function ErrorState({ error, className }: { error: unknown; className?: string }) {
   return (
-    <div className={cn("rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700", className)}>
+    <div className={cn("rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300", className)}>
       Ошибка загрузки данных: {error instanceof Error ? error.message : String(error)}
     </div>
   )

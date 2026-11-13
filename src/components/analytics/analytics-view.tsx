@@ -65,8 +65,14 @@ const PERIODS = [
 ] as const
 type Period = (typeof PERIODS)[number]["value"]
 
-const AXIS = { fontSize: 11, fill: "#7a8199" }
-const TOOLTIP = { borderRadius: 12, border: "1px solid #e7e9f2", fontSize: 12 }
+const AXIS = { fontSize: 11, fill: "var(--muted-foreground)" }
+const TOOLTIP = {
+  borderRadius: 12,
+  border: "1px solid var(--border)",
+  fontSize: 12,
+  background: "var(--card)",
+  color: "var(--card-foreground)",
+}
 const PALETTE = ["#4f5bf0", "#7c4dff", "#c026d3", "#f59e0b", "#10b981", "#0ea5e9", "#ef4444", "#64748b", "#14b8a6", "#a855f7"]
 
 const shortMoney = (v: number) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}м` : v >= 1000 ? `${Math.round(v / 1000)}к` : String(v))
@@ -120,7 +126,7 @@ export function AnalyticsView() {
         description="Только реальные данные CRM. Выручка считается по зафиксированным платежам."
       />
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <div className="flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-border">
+        <div className="flex gap-1 overflow-x-auto rounded-xl bg-card p-1 ring-1 ring-border">
           {PERIODS.map((p) => (
             <button
               key={p.value}
@@ -136,9 +142,9 @@ export function AnalyticsView() {
         </div>
         {period === "custom" && (
           <div className="flex items-center gap-2 text-sm">
-            <Input type="date" className="h-9 w-40 bg-white" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
+            <Input type="date" className="h-9 w-40 bg-card" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
             —
-            <Input type="date" className="h-9 w-40 bg-white" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
+            <Input type="date" className="h-9 w-40 bg-card" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
           </div>
         )}
       </div>
@@ -328,7 +334,7 @@ function AnalyticsBody({
                 <stop offset="100%" stopColor="#4f5bf0" stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e7e9f2" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
             <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} />
             <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={shortMoney} />
             <Tooltip contentStyle={TOOLTIP} formatter={(v) => [formatMoney(Number(v), "0 ₽"), "Выручка"]} />
@@ -338,7 +344,7 @@ function AnalyticsBody({
 
         <ChartCard title="Активность" subtitle="Новые компании и первые сообщения">
           <BarChart data={data.timeline} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e7e9f2" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
             <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} />
             <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
             <Tooltip contentStyle={TOOLTIP} />
@@ -350,7 +356,7 @@ function AnalyticsBody({
 
         <ChartCard title="Воронка продаж" subtitle="Компании по статусам сейчас">
           <BarChart data={data.funnel} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e7e9f2" horizontal={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
             <XAxis type="number" tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
             <YAxis type="category" dataKey="name" tick={AXIS} tickLine={false} axisLine={false} width={110} />
             <Tooltip contentStyle={TOOLTIP} formatter={(v) => [v, "Компаний"]} />
@@ -383,7 +389,7 @@ function AnalyticsBody({
             <NoData />
           ) : (
             <BarChart data={data.niches} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7e9f2" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
               <XAxis dataKey="name" tick={AXIS} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => (v.length > 12 ? `${v.slice(0, 11)}…` : v)} />
               <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
               <Tooltip
@@ -406,7 +412,7 @@ function AnalyticsBody({
             <NoData text="За период платежей нет" />
           ) : (
             <BarChart data={data.products} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7e9f2" horizontal={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
               <XAxis type="number" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={shortMoney} />
               <YAxis
                 type="category"
@@ -432,7 +438,7 @@ function AnalyticsBody({
             <NoData text="Задач пока нет" />
           ) : (
             <BarChart data={data.taskCats} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7e9f2" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
               <XAxis dataKey="name" tick={AXIS} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => labelOf(TASK_CATEGORIES, v).slice(0, 18)} />
               <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
               <Tooltip contentStyle={TOOLTIP} />
