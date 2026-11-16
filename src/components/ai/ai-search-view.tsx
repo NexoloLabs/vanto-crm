@@ -88,8 +88,7 @@ export function AISearchView() {
   const [niche, setNiche] = useState(nicheNames[0] || "")
   const [citySlug, setCitySlug] = useState(CITIES[0]?.[1] || "moscow")
   const [queriesText, setQueriesText] = useState((NICHES[nicheNames[0]] || []).join("\n"))
-  const [qcount, setQcount] = useState(5)
-  const [limit, setLimit] = useState(30)
+  const [targetPerSource, setTargetPerSource] = useState(5)
   const [collectContacts, setCollectContacts] = useState(true)
   const [useYandex, setUseYandex] = useState(true)
   const [use2gis, setUse2gis] = useState(true)
@@ -123,7 +122,6 @@ export function AISearchView() {
     setNiche(value)
     const qs = NICHES[value] || []
     setQueriesText(qs.join("\n"))
-    setQcount((prev) => Math.min(prev || qs.length || 1, qs.length || 1) || Math.min(5, qs.length || 1))
   }
 
   const appendLog = (text: string, err?: boolean) => {
@@ -139,8 +137,7 @@ export function AISearchView() {
       toast.error("Выберите хотя бы один источник")
       return
     }
-    const allQueries = queriesText.split("\n").map((s) => s.trim()).filter(Boolean)
-    const queries = allQueries.slice(0, Math.max(1, Number(qcount) || 1))
+    const queries = queriesText.split("\n").map((s) => s.trim()).filter(Boolean)
     if (!queries.length) {
       appendLog("Добавьте хотя бы один запрос.", true)
       toast.error("Добавьте хотя бы один запрос")
@@ -153,7 +150,7 @@ export function AISearchView() {
       return
     }
     const endpoint = srv.endsWith("/search") || srv.endsWith("/api/ai/search") ? srv : `${srv}/search`
-    const lim = Math.max(1, Number(limit) || 30)
+    const target = Math.max(1, Number(targetPerSource) || 1)
 
     stoppedRef.current = false
     setResults([])
@@ -164,8 +161,7 @@ export function AISearchView() {
 
     const index = new Map<string, ResultItem>()
     const list: ResultItem[] = []
-    const total = queries.length * sources.length
-    let done = 0
+    let sourcesDone = 0
 
     const isInCrm = (item: { name?: string; address?: string; phone?: string }) => {
       const k = normalizeKey(item.name, item.address)
@@ -179,7 +175,8 @@ export function AISearchView() {
       return false
     }
 
-    const mergeItems = (items: Array<Partial<ResultItem>>, sourceLabel: string) => {
+    const mergeItems = (items: Array<Partial<ResultItem>>, sourceLabel: string, limitRemaining: number): number => {
+      let addedForSource = 0
       for (const it of items) {
         const name = String(it.name || "").trim()
         if (!name) continue
@@ -201,6 +198,7 @@ export function AISearchView() {
           continue
         }
         if (isInCrm({ name, address, phone })) continue
+        if (addedForSource >= limitRemaining) continue
         const row: ResultItem = {
           key: keys[0] || `${normalizeName(name)}:${Date.now()}:${Math.random()}`,
           name,
@@ -221,27 +219,34 @@ export function AISearchView() {
         }
         list.push(row)
         keys.forEach((k) => index.set(k, row))
+        addedForSource += 1
       }
       setResults([...list])
+      return addedForSource
     }
 
     for (const src of sources) {
-      for (const q of queries) {
-        if (stoppedRef.current) break
-        const srcLabel = src === "yandex" ? "Яндекс" : "2ГИС"
+      const srcLabel = src === "yandex" ? "Яндекс" : "2ГИС"
+      let collectedForSource = 0
+      let qi = 0
+      while (!stoppedRef.current && collectedForSource < target && qi < queries.length) {
+        const q = queries[qi++]
         appendLog(`[${srcLabel}] «${q}», ${cityName}…${collectContacts ? " (собираю контакты, это займёт время)" : ""}`)
         try {
+          const need = Math.max(target - collectedForSource, 1)
+          const reqLimit = Math.min(200, Math.max(30, need + 20))
           const r = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ source: src, query: q, city: cityName, slug: citySlug, limit: lim, contacts: collectContacts }),
+            body: JSON.stringify({ source: src, query: q, city: cityName, slug: citySlug, limit: reqLimit, contacts: collectContacts }),
           })
           const data = await r.json().catch(() => ({}))
           if (!r.ok || data?.error) throw new Error(data?.error || `HTTP ${r.status}`)
           const items = Array.isArray(data?.items) ? (data.items as Array<Partial<ResultItem>>) : []
-          const before = list.length
-          mergeItems(items, srcLabel)
-          appendLog(`  получено ${items.length}, новых ${list.length - before}`)
+          const remaining = target - collectedForSource
+          const added = mergeItems(items, srcLabel, remaining)
+          collectedForSource += added
+          appendLog(`  получено ${items.length}, новых для ${srcLabel}: ${added} (итого ${collectedForSource}/${target})`)
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Неизвестная ошибка"
           const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
@@ -249,12 +254,13 @@ export function AISearchView() {
             : msg
           appendLog(`  ошибка: ${friendly}`, true)
         }
-        done += 1
-        setProgress(Math.round((done / total) * 100))
       }
       // для внешнего parser-server: закрываем окно платформы после её запросов
       const closeEndpoint = endpoint.endsWith("/search") ? endpoint.replace(/\/search$/, "/close") : null
       if (closeEndpoint) fetch(closeEndpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: src }) }).catch(() => {})
+      sourcesDone += 1
+      setProgress(Math.round((sourcesDone / sources.length) * 100))
+      appendLog(`[${srcLabel}] собрано: ${collectedForSource}/${target}${collectedForSource < target && !stoppedRef.current ? " (запросы ниши закончились)" : ""}`)
       if (stoppedRef.current) break
     }
 
@@ -370,8 +376,6 @@ export function AISearchView() {
   const someSelected = results.some((r) => selected.has(r.key)) && !allSelected
   const selectedCount = results.filter((r) => selected.has(r.key)).length
 
-  const currentNicheQueries = NICHES[niche] || []
-
   return (
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
@@ -381,7 +385,7 @@ export function AISearchView() {
 
       <div className="space-y-5">
         <section className="vanto-card p-5">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <div className="grid gap-1.5">
               <Label htmlFor="niche">Ниша</Label>
               <select
@@ -411,26 +415,14 @@ export function AISearchView() {
               </select>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="qcount">Сколько запросов использовать</Label>
+              <Label htmlFor="targetPerSource">Компаний на источник</Label>
               <Input
-                id="qcount"
-                type="number"
-                min={1}
-                max={currentNicheQueries.length || 1}
-                value={qcount}
-                onChange={(e) => setQcount(Number(e.target.value))}
-                disabled={running}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="limit">Компаний с одного запроса</Label>
-              <Input
-                id="limit"
+                id="targetPerSource"
                 type="number"
                 min={1}
                 max={200}
-                value={limit}
-                onChange={(e) => setLimit(Number(e.target.value))}
+                value={targetPerSource}
+                onChange={(e) => setTargetPerSource(Number(e.target.value))}
                 disabled={running}
               />
             </div>
