@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ListChecks,
   MessageSquareText,
+  Search,
   Settings,
   Sparkles,
   KanbanSquare,
@@ -33,6 +34,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     title: "AI-инструменты",
     items: [
       { href: "/ai-analysis", label: "AI-анализ бизнеса", icon: Sparkles },
+      { href: "/ai-search", label: "Поиск компаний", icon: Search },
       { href: "/prompts", label: "Библиотека промптов", icon: BookOpenText },
       { href: "/templates", label: "Шаблоны сообщений", icon: MessageSquareText },
     ],
