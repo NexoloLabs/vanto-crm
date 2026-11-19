@@ -1,27 +1,18 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
-import { Download, Loader2, Plus, Search, Square } from "lucide-react"
+import { Download, Loader2, Pencil, Plus, Search, Square } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { useSaveSearchNiche, useSearchNiches } from "@/lib/data/ai-search-niches"
 import { useCompanies, useSaveCompany } from "@/lib/data/companies"
 import { cn } from "@/lib/utils"
-
-const NICHES: Record<string, string[]> = {
-  "Клининг": ["клининг", "уборка квартир", "уборка офисов", "генеральная уборка", "уборка после ремонта", "чистка", "мытьё полов", "мытьё окон", "химчистка мебели", "клининговая компания"],
-  "Детейлинг": ["детейлинг", "детейлинг центр", "полировка кузова", "керамика на авто", "химчистка салона авто", "оклейка плёнкой", "антигравийная плёнка", "предпродажная подготовка авто", "нанокерамика", "мойка премиум"],
-  "Автосервис": ["автосервис", "ремонт автомобилей", "диагностика авто", "замена масла", "шиномонтаж", "кузовной ремонт", "покраска авто", "ремонт подвески", "развал-схождение", "СТО"],
-  "Стоматология": ["стоматология", "стоматологическая клиника", "имплантация зубов", "лечение зубов", "отбеливание зубов", "брекеты", "детская стоматология", "протезирование зубов"],
-  "Салоны красоты": ["салон красоты", "парикмахерская", "маникюр", "наращивание ресниц", "косметология", "барбершоп", "бровист", "эпиляция"],
-  "Ремонт квартир": ["ремонт квартир", "отделка квартир", "ремонт под ключ", "дизайн интерьера", "натяжные потолки", "электромонтаж", "укладка плитки", "установка окон"],
-  "Фитнес": ["фитнес клуб", "тренажёрный зал", "йога студия", "бассейн", "персональный тренер", "кроссфит", "танцевальная студия"],
-  "Юридические услуги": ["юридические услуги", "адвокат", "юрист", "банкротство физических лиц", "регистрация ООО", "арбитражные споры"],
-}
 
 const CITIES: [string, string][] = [
   ["Москва", "moscow"], ["Санкт-Петербург", "spb"], ["Новосибирск", "novosibirsk"], ["Екатеринбург", "ekaterinburg"],
@@ -68,7 +59,18 @@ function normalizeName(name?: string) {
 }
 
 function normalizePhone(p?: string) {
-  return String(p || "").replace(/\D/g, "")
+  return String(p || "").replace(/\D/g, "").replace(/^8(?=\d{10}$)/, "7")
+}
+
+function mapKey(value: string) {
+  try {
+    const url = new URL(value)
+    const id = url.pathname.match(/\/(?:org\/(?:[^/]+\/)?|firm\/)(\d+)(?:\/|$)/)?.[1]
+    const host = url.hostname.replace(/^www\./, "")
+    return id ? `${host}/${id}` : `${host}${url.pathname.replace(/\/$/, "")}`
+  } catch {
+    return value.trim()
+  }
 }
 
 const splitv = (s?: string) => String(s || "").split(/;\s*/).map((x) => x.trim()).filter(Boolean)
@@ -95,13 +97,16 @@ const SOCIAL_LABELS: Array<[ContactField, string]> = [
 ]
 
 export function AISearchView() {
-  const nicheNames = useMemo(() => Object.keys(NICHES), [])
+  const nichesQuery = useSearchNiches()
+  const saveNiche = useSaveSearchNiche()
+  const niches = nichesQuery.data ?? []
   const { data: crmCompanies = [] } = useCompanies()
   const saveCompany = useSaveCompany()
-  const [niche, setNiche] = useState(nicheNames[0] || "")
+  const [nicheId, setNicheId] = useState<number>()
+  const [nicheForm, setNicheForm] = useState<{ id?: number; name: string } | null>(null)
+  const [queryDrafts, setQueryDrafts] = useState<Partial<Record<number, string>>>({})
   const [citySlug, setCitySlug] = useState(CITIES[0]?.[1] || "moscow")
-  const [queriesText, setQueriesText] = useState((NICHES[nicheNames[0]] || []).join("\n"))
-  const [targetPerSource, setTargetPerSource] = useState(5)
+  const [targetPerSource, setTargetPerSource] = useState("5")
   const [collectContacts, setCollectContacts] = useState(true)
   const [noWebsite, setNoWebsite] = useState(false)
   const [useYandex, setUseYandex] = useState(true)
@@ -115,29 +120,67 @@ export function AISearchView() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const stoppedRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
-  const closeCurrentRef = useRef<(() => void) | null>(null)
+  const closeCurrentRef = useRef<(() => Promise<void>) | null>(null)
 
   const crmKeys = useMemo(() => {
-    const keys = new Set<string>()
-    const names = new Set<string>()
+    const maps = new Set<string>()
+    const byName = new Map<string, typeof crmCompanies>()
     const phones = new Set<string>()
     for (const c of crmCompanies) {
-      const k = normalizeKey(c.name, c.city || undefined)
       const n = normalizeName(c.name)
-      if (k) keys.add(k)
-      if (n) names.add(n)
-      const p = normalizePhone(c.contact || undefined)
-      if (p) phones.add(p)
+      const namesakes = byName.get(n) ?? []
+      namesakes.push(c)
+      byName.set(n, namesakes)
+      for (const url of [c.yandex_url, c.gis_url]) {
+        if (url) maps.add(mapKey(url))
+      }
+      for (const phone of splitv(c.contact ?? undefined)) {
+        const normalized = normalizePhone(phone)
+        if (normalized) phones.add(normalized)
+      }
     }
-    return { keys, names, phones }
+    return { maps, byName, phones }
   }, [crmCompanies])
 
   const cityName = CITIES.find(([, s]) => s === citySlug)?.[0] || citySlug
+  const selectedNiche = niches.find((item) => item.id === nicheId) ?? niches[0]
+  const niche = selectedNiche?.name ?? ""
+  const savedQueriesText = selectedNiche?.queries.join("\n") ?? ""
+  const queriesText = selectedNiche ? queryDrafts[selectedNiche.id] ?? savedQueriesText : ""
+  const nicheControlsDisabled = running || saveNiche.isPending
 
-  const onNicheChange = (value: string) => {
-    setNiche(value)
-    const qs = NICHES[value] || []
-    setQueriesText(qs.join("\n"))
+  const saveNicheName = async () => {
+    const name = nicheForm?.name.trim()
+    if (!nicheForm || !name || nicheControlsDisabled) return
+
+    try {
+      const saved = await saveNiche.mutateAsync(
+        nicheForm.id === undefined ? { name } : { id: nicheForm.id, name }
+      )
+      setNicheId(saved.id)
+      setNicheForm(null)
+      toast.success(nicheForm.id === undefined ? "Ниша добавлена" : "Название ниши сохранено")
+    } catch (error) {
+      toast.error("Не удалось сохранить нишу", { description: (error as Error).message })
+    }
+  }
+
+  const saveNicheQueries = async () => {
+    if (!selectedNiche || nicheControlsDisabled) return
+    const { id } = selectedNiche
+    const queries = queriesText.split("\n").map((line) => line.trim()).filter(Boolean)
+
+    try {
+      await saveNiche.mutateAsync({ id, queries })
+      setQueryDrafts((drafts) => {
+        const next = { ...drafts }
+        delete next[id]
+        return next
+      })
+      toast.success("Запросы ниши сохранены")
+    } catch (error) {
+      toast.error("Не удалось сохранить запросы", { description: (error as Error).message })
+    }
   }
 
   const appendLog = (text: string, err?: boolean) => {
@@ -166,7 +209,11 @@ export function AISearchView() {
       return
     }
     const endpoint = srv.endsWith("/search") || srv.endsWith("/api/ai/search") ? srv : `${srv}/search`
-    const target = Math.max(1, Number(targetPerSource) || 1)
+    const target = Number(targetPerSource)
+    if (!Number.isInteger(target) || target < 1 || target > 200) {
+      toast.error("Введите количество компаний от 1 до 200")
+      return
+    }
     // сайт узнаём из контактов, поэтому при фильтре «без сайта» собираем их принудительно
     const collect = collectContacts || noWebsite
 
@@ -182,22 +229,23 @@ export function AISearchView() {
     const index = new Map<string, ResultItem>()
     const list: ResultItem[] = []
     let sourcesDone = 0
+    let hasShortfall = false
 
-    const isInCrm = (item: { name?: string; address?: string; phone?: string }) => {
-      const k = normalizeKey(item.name, item.address)
-      const n = normalizeName(item.name)
-      if (k && crmKeys.keys.has(k)) return true
-      if (n && crmKeys.names.has(n)) return true
-      for (const p of splitv(item.phone)) {
-        const np = normalizePhone(p)
-        if (np && crmKeys.phones.has(np)) return true
-      }
-      return false
+    const isInCrm = (name: string, phone: string, url: string, src: "yandex" | "2gis") => {
+      if (url && crmKeys.maps.has(mapKey(url))) return true
+      if (splitv(phone).some((p) => crmKeys.phones.has(normalizePhone(p)))) return true
+      return crmKeys.byName.get(normalizeName(name))?.some((company) => {
+        if (company.city && normalizeName(company.city) !== normalizeName(cityName)) return false
+        const existingUrl = src === "yandex" ? company.yandex_url : company.gis_url
+        return !url || !existingUrl
+      })
     }
 
-    const mergeItems = (items: Array<Partial<ResultItem>>, src: "yandex" | "2gis", sourceLabel: string, limitRemaining: number): { added: number; skippedSite: number } => {
+    const mergeItems = (items: Array<Partial<ResultItem>>, src: "yandex" | "2gis", sourceLabel: string, limitRemaining: number) => {
       let addedForSource = 0
       let skippedSite = 0
+      let skippedCrm = 0
+      let duplicates = 0
       for (const it of items) {
         const name = String(it.name || "").trim()
         if (!name) continue
@@ -212,12 +260,14 @@ export function AISearchView() {
         const yandexUrl = src === "yandex" ? mapUrl : ""
         const gisUrl = src === "2gis" ? mapUrl : ""
         const keys = [normalizeKey(name, address)]
+        if (mapUrl) keys.push("url:" + mapKey(mapUrl))
         splitv(phone).forEach((p) => {
           const np = normalizePhone(p)
           if (np) keys.push("p" + np)
         })
         const existing = keys.map((k) => index.get(k)).find(Boolean)
         if (existing) {
+          duplicates += 1
           for (const f of CONTACT_FIELDS) existing[f] = union(existing[f], f === "website" ? website : it[f])
           for (const f of ["address", "rating", "category", "url"] as const) {
             if (!existing[f] && it[f]) existing[f] = String(it[f])
@@ -228,7 +278,10 @@ export function AISearchView() {
           keys.forEach((k) => index.set(k, existing))
           continue
         }
-        if (isInCrm({ name, address, phone })) continue
+        if (isInCrm(name, phone, mapUrl, src)) {
+          skippedCrm += 1
+          continue
+        }
         if (addedForSource >= limitRemaining) continue
         const row: ResultItem = {
           key: keys[0] || `${normalizeName(name)}:${Date.now()}:${Math.random()}`,
@@ -255,7 +308,7 @@ export function AISearchView() {
         addedForSource += 1
       }
       setResults([...list])
-      return { added: addedForSource, skippedSite }
+      return { added: addedForSource, skippedSite, skippedCrm, duplicates }
     }
 
     for (const src of sources) {
@@ -263,41 +316,64 @@ export function AISearchView() {
       // внешний parser-server закрывает окно платформы через /close — это единственный
       // способ реально прервать его текущую прокрутку/сбор контактов
       const closeEndpoint = endpoint.endsWith("/search") ? endpoint.replace(/\/search$/, "/close") : null
-      const closeSource = () => {
-        if (closeEndpoint) {
-          fetch(closeEndpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: src }) }).catch(() => {})
-        }
-        closeCurrentRef.current = null
-      }
+      let closing: Promise<void> | undefined
+      const closeSource = () => closing ??= closeEndpoint
+        ? fetch(closeEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ source: src }),
+            signal: AbortSignal.timeout(5000),
+          }).then(() => {}, () => {})
+        : Promise.resolve()
       closeCurrentRef.current = closeSource
 
       let collectedForSource = 0
+      let failedQueries = 0
+      let hitLegacyLimit = false
       let qi = 0
+      let offset = 0
+      const batchSize = Math.min(50, Math.max(20, target))
+      let reqLimit = batchSize
       while (!stoppedRef.current && collectedForSource < target && qi < queries.length) {
-        const q = queries[qi++]
-        appendLog(`[${srcLabel}] «${q}», ${cityName}…${collect ? " (собираю контакты, это займёт время)" : ""}`)
+        const q = queries[qi]
+        appendLog(`[${srcLabel}] «${q}», ${cityName}, карточки ${offset + 1}–${offset + reqLimit}…${collect ? " (собираю контакты)" : ""}`)
         const controller = new AbortController()
         abortRef.current = controller
         try {
-          const need = Math.max(target - collectedForSource, 1)
-          const reqLimit = Math.min(200, Math.max(30, need * (noWebsite ? 4 : 1) + 20))
           const r = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ source: src, query: q, city: cityName, slug: citySlug, limit: reqLimit, contacts: collect }),
+            body: JSON.stringify({ source: src, query: q, city: cityName, slug: citySlug, limit: reqLimit, offset, contacts: collect }),
             signal: controller.signal,
           })
           const data = await r.json().catch(() => ({}))
           if (!r.ok || data?.error) throw new Error(data?.error || `HTTP ${r.status}`)
-          const items = Array.isArray(data?.items) ? (data.items as Array<Partial<ResultItem>>) : []
+          if (!Array.isArray(data?.items)) throw new Error("Парсер не вернул список карточек")
+          if (stoppedRef.current) break
+          const items = data.items as Array<Partial<ResultItem>>
           const remaining = target - collectedForSource
-          const { added, skippedSite } = mergeItems(items, src, srcLabel, remaining)
+          const { added, skippedSite, skippedCrm, duplicates } = mergeItems(items, src, srcLabel, remaining)
           collectedForSource += added
-          appendLog(`  получено ${items.length}, новых для ${srcLabel}: ${added}${noWebsite ? `, пропущено с сайтом: ${skippedSite}` : ""} (итого ${collectedForSource}/${target})`)
+          appendLog(`  получено ${items.length}, добавлено ${added}, в CRM ${skippedCrm}, повторы ${duplicates}${noWebsite ? `, с сайтом ${skippedSite}` : ""} (итого ${collectedForSource}/${target})`)
+          if (collectedForSource >= target) break
+          if (Number.isSafeInteger(data.nextOffset) && data.nextOffset === offset + items.length && data.nextOffset > offset) {
+            offset = data.nextOffset
+            continue
+          }
+          if (data.nextOffset === undefined && offset === 0 && items.length >= reqLimit) {
+            if (reqLimit < 200) {
+              reqLimit = Math.min(200, reqLimit * 2)
+              continue
+            }
+            hitLegacyLimit = true
+          } else if (data.nextOffset !== null && (data.nextOffset !== undefined || offset > 0)) {
+            throw new Error("Парсер вернул неверное смещение следующей порции")
+          }
         } catch (e) {
           if (stoppedRef.current) {
             appendLog("  запрос прерван")
           } else {
+            failedQueries += 1
             const msg = e instanceof Error ? e.message : "Неизвестная ошибка"
             const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
               ? `не удалось подключиться к ${endpoint} (проверьте, что сервер запущен и доступен)`
@@ -307,16 +383,24 @@ export function AISearchView() {
         } finally {
           if (abortRef.current === controller) abortRef.current = null
         }
-        if (stoppedRef.current) break
+        qi += 1
+        offset = 0
+        reqLimit = batchSize
       }
-      closeSource()
+      await closeSource()
+      closeCurrentRef.current = null
       sourcesDone += 1
       setProgress(Math.round((sourcesDone / sources.length) * 100))
-      appendLog(`[${srcLabel}] собрано: ${collectedForSource}/${target}${collectedForSource < target && !stoppedRef.current ? " (запросы ниши закончились)" : ""}`)
+      const shortfall = collectedForSource < target && !stoppedRef.current
+      hasShortfall ||= shortfall
+      const reason = failedQueries
+        ? `запросы с ошибками: ${failedQueries}`
+        : hitLegacyLimit ? "достигнут лимит версии парсера" : "доступные карточки по запросам закончились"
+      appendLog(`[${srcLabel}] собрано: ${collectedForSource}/${target}${shortfall ? ` (${reason})` : ""}`, shortfall)
       if (stoppedRef.current) break
     }
 
-    appendLog(stoppedRef.current ? "Остановлено." : "Готово.")
+    appendLog(stoppedRef.current ? "Остановлено." : hasShortfall ? "Поиск завершён с недобором." : "Готово.")
     abortRef.current = null
     closeCurrentRef.current = null
     setRunning(false)
@@ -325,8 +409,7 @@ export function AISearchView() {
   const stop = () => {
     stoppedRef.current = true
     abortRef.current?.abort()
-    closeCurrentRef.current?.()
-    closeCurrentRef.current = null
+    void closeCurrentRef.current?.()
   }
 
   const toggleSelect = (key: string, checked: boolean) => {
@@ -446,20 +529,39 @@ export function AISearchView() {
 
       <div className="space-y-5">
         <section className="vanto-card p-5">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
             <div className="grid gap-1.5">
               <Label htmlFor="niche">Ниша</Label>
               <select
                 id="niche"
                 className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-                value={niche}
-                onChange={(e) => onNicheChange(e.target.value)}
-                disabled={running}
+                value={selectedNiche?.id ?? ""}
+                onChange={(e) => setNicheId(Number(e.target.value))}
+                disabled={!selectedNiche || nicheControlsDisabled}
               >
-                {nicheNames.map((n) => (
-                  <option key={n} value={n}>{n}</option>
+                {!selectedNiche && (
+                  <option value="">{nichesQuery.isPending ? "Загрузка…" : nichesQuery.isError ? "Ниши недоступны" : "Нет ниш"}</option>
+                )}
+                {niches.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
                 ))}
               </select>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => setNicheForm({ name: "" })} disabled={!nichesQuery.data || nicheControlsDisabled}>
+                  <Plus /> Добавить нишу
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => selectedNiche && setNicheForm({ id: selectedNiche.id, name: selectedNiche.name })} disabled={!selectedNiche || nicheControlsDisabled}>
+                  <Pencil /> Редактировать нишу
+                </Button>
+              </div>
+              {nichesQuery.isLoadingError && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p role="alert" className="text-sm text-destructive">Не удалось загрузить ниши.</p>
+                  <Button size="sm" variant="outline" onClick={() => void nichesQuery.refetch()} disabled={nichesQuery.isFetching}>
+                    Повторить
+                  </Button>
+                </div>
+              )}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="city">Город</Label>
@@ -483,21 +585,34 @@ export function AISearchView() {
                 min={1}
                 max={200}
                 value={targetPerSource}
-                onChange={(e) => setTargetPerSource(Number(e.target.value))}
+                onChange={(e) => setTargetPerSource(e.target.value)}
                 disabled={running}
               />
             </div>
           </div>
 
           <div className="mt-4 grid gap-1.5">
-            <Label htmlFor="queries">Запросы ниши (можно править, по одному в строке)</Label>
+            <Label htmlFor="queries">Запросы ниши (по одному в строке)</Label>
             <Textarea
               id="queries"
               rows={5}
               value={queriesText}
-              onChange={(e) => setQueriesText(e.target.value)}
-              disabled={running}
+              onChange={(e) => {
+                if (!selectedNiche) return
+                const text = e.target.value
+                setQueryDrafts((drafts) => ({ ...drafts, [selectedNiche.id]: text }))
+              }}
+              disabled={!selectedNiche || nicheControlsDisabled}
             />
+            <Button
+              className="justify-self-start"
+              variant="outline"
+              onClick={saveNicheQueries}
+              disabled={!selectedNiche || nicheControlsDisabled || queriesText === savedQueriesText}
+            >
+              {saveNiche.isPending && !nicheForm && <Loader2 className="animate-spin" />}
+              Сохранить запросы
+            </Button>
           </div>
 
           <div className="mt-4 flex flex-wrap items-end gap-4">
@@ -530,7 +645,7 @@ export function AISearchView() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button onClick={runSearch} disabled={running || adding}>
+            <Button onClick={runSearch} disabled={!selectedNiche || nicheControlsDisabled || adding}>
               {running ? <Loader2 className="animate-spin" /> : <Search />}
               Найти компании
             </Button>
@@ -550,6 +665,44 @@ export function AISearchView() {
               </span>
             )}
           </div>
+
+          <Dialog open={nicheForm !== null} onOpenChange={(open) => !open && !saveNiche.isPending && setNicheForm(null)}>
+            {nicheForm && (
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{nicheForm.id === undefined ? "Новая ниша" : "Редактирование ниши"}</DialogTitle>
+                </DialogHeader>
+                <form
+                  className="grid gap-4"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void saveNicheName()
+                  }}
+                >
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="niche-name">Название ниши</Label>
+                    <Input
+                      id="niche-name"
+                      value={nicheForm.name}
+                      onChange={(e) => setNicheForm({ ...nicheForm, name: e.target.value })}
+                      maxLength={300}
+                      required
+                      disabled={saveNiche.isPending}
+                    />
+                  </div>
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={() => setNicheForm(null)} disabled={saveNiche.isPending}>
+                      Отмена
+                    </Button>
+                    <Button type="submit" disabled={!nicheForm.name.trim() || saveNiche.isPending}>
+                      {saveNiche.isPending && <Loader2 className="animate-spin" />}
+                      Сохранить
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            )}
+          </Dialog>
 
           <div className="mt-4">
             <div className="h-1.5 overflow-hidden rounded-full bg-muted">
