@@ -45,6 +45,8 @@ type ResultItem = {
   rating: string
   category: string
   url: string
+  yandexUrl: string
+  gisUrl: string
   source: string
   phone: string
   telegram: string
@@ -72,6 +74,17 @@ function normalizePhone(p?: string) {
 const splitv = (s?: string) => String(s || "").split(/;\s*/).map((x) => x.trim()).filter(Boolean)
 const union = (a?: string, b?: string) => [...new Set([...splitv(a), ...splitv(b)])].join("; ")
 
+// Профили на max.ru — не сайт компании, поэтому в «Сайт» их не кладём
+const isMaxProfile = (value: string) => {
+  try {
+    const host = new URL(value).hostname.replace(/^www\./, "").toLowerCase()
+    return host === "max.ru" || host.endsWith(".max.ru")
+  } catch {
+    return /(^|[/.@])max\.ru([/?#]|$)/i.test(value)
+  }
+}
+const cleanWebsite = (value?: string) => splitv(value).filter((u) => !isMaxProfile(u)).join("; ")
+
 const SOCIAL_LABELS: Array<[ContactField, string]> = [
   ["telegram", "Telegram"],
   ["vk", "VK"],
@@ -90,6 +103,7 @@ export function AISearchView() {
   const [queriesText, setQueriesText] = useState((NICHES[nicheNames[0]] || []).join("\n"))
   const [targetPerSource, setTargetPerSource] = useState(5)
   const [collectContacts, setCollectContacts] = useState(true)
+  const [noWebsite, setNoWebsite] = useState(false)
   const [useYandex, setUseYandex] = useState(true)
   const [use2gis, setUse2gis] = useState(true)
   const [server, setServer] = useState("http://localhost:3000/search")
@@ -100,6 +114,8 @@ export function AISearchView() {
   const [results, setResults] = useState<ResultItem[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const stoppedRef = useRef(false)
+  const abortRef = useRef<AbortController | null>(null)
+  const closeCurrentRef = useRef<(() => void) | null>(null)
 
   const crmKeys = useMemo(() => {
     const keys = new Set<string>()
@@ -151,6 +167,8 @@ export function AISearchView() {
     }
     const endpoint = srv.endsWith("/search") || srv.endsWith("/api/ai/search") ? srv : `${srv}/search`
     const target = Math.max(1, Number(targetPerSource) || 1)
+    // сайт узнаём из контактов, поэтому при фильтре «без сайта» собираем их принудительно
+    const collect = collectContacts || noWebsite
 
     stoppedRef.current = false
     setResults([])
@@ -158,6 +176,8 @@ export function AISearchView() {
     setLog([])
     setProgress(0)
     setRunning(true)
+    abortRef.current = null
+    closeCurrentRef.current = null
 
     const index = new Map<string, ResultItem>()
     const list: ResultItem[] = []
@@ -175,13 +195,22 @@ export function AISearchView() {
       return false
     }
 
-    const mergeItems = (items: Array<Partial<ResultItem>>, sourceLabel: string, limitRemaining: number): number => {
+    const mergeItems = (items: Array<Partial<ResultItem>>, src: "yandex" | "2gis", sourceLabel: string, limitRemaining: number): { added: number; skippedSite: number } => {
       let addedForSource = 0
+      let skippedSite = 0
       for (const it of items) {
         const name = String(it.name || "").trim()
         if (!name) continue
+        const website = cleanWebsite(it.website)
+        if (noWebsite && splitv(website).length) {
+          skippedSite += 1
+          continue
+        }
         const address = String(it.address || "")
         const phone = String(it.phone || "")
+        const mapUrl = String(it.url || "")
+        const yandexUrl = src === "yandex" ? mapUrl : ""
+        const gisUrl = src === "2gis" ? mapUrl : ""
         const keys = [normalizeKey(name, address)]
         splitv(phone).forEach((p) => {
           const np = normalizePhone(p)
@@ -189,10 +218,12 @@ export function AISearchView() {
         })
         const existing = keys.map((k) => index.get(k)).find(Boolean)
         if (existing) {
-          for (const f of CONTACT_FIELDS) existing[f] = union(existing[f], it[f])
+          for (const f of CONTACT_FIELDS) existing[f] = union(existing[f], f === "website" ? website : it[f])
           for (const f of ["address", "rating", "category", "url"] as const) {
             if (!existing[f] && it[f]) existing[f] = String(it[f])
           }
+          if (!existing.yandexUrl && yandexUrl) existing.yandexUrl = yandexUrl
+          if (!existing.gisUrl && gisUrl) existing.gisUrl = gisUrl
           if (!existing.source.includes(sourceLabel)) existing.source += ", " + sourceLabel
           keys.forEach((k) => index.set(k, existing))
           continue
@@ -207,14 +238,16 @@ export function AISearchView() {
           address,
           rating: String(it.rating || ""),
           category: String(it.category || ""),
-          url: String(it.url || ""),
+          url: mapUrl,
+          yandexUrl,
+          gisUrl,
           source: sourceLabel,
           phone,
           telegram: String(it.telegram || ""),
           vk: String(it.vk || ""),
           instagram: String(it.instagram || ""),
           whatsapp: String(it.whatsapp || ""),
-          website: String(it.website || ""),
+          website,
           other: String(it.other || ""),
         }
         list.push(row)
@@ -222,42 +255,61 @@ export function AISearchView() {
         addedForSource += 1
       }
       setResults([...list])
-      return addedForSource
+      return { added: addedForSource, skippedSite }
     }
 
     for (const src of sources) {
       const srcLabel = src === "yandex" ? "Яндекс" : "2ГИС"
+      // внешний parser-server закрывает окно платформы через /close — это единственный
+      // способ реально прервать его текущую прокрутку/сбор контактов
+      const closeEndpoint = endpoint.endsWith("/search") ? endpoint.replace(/\/search$/, "/close") : null
+      const closeSource = () => {
+        if (closeEndpoint) {
+          fetch(closeEndpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: src }) }).catch(() => {})
+        }
+        closeCurrentRef.current = null
+      }
+      closeCurrentRef.current = closeSource
+
       let collectedForSource = 0
       let qi = 0
       while (!stoppedRef.current && collectedForSource < target && qi < queries.length) {
         const q = queries[qi++]
-        appendLog(`[${srcLabel}] «${q}», ${cityName}…${collectContacts ? " (собираю контакты, это займёт время)" : ""}`)
+        appendLog(`[${srcLabel}] «${q}», ${cityName}…${collect ? " (собираю контакты, это займёт время)" : ""}`)
+        const controller = new AbortController()
+        abortRef.current = controller
         try {
           const need = Math.max(target - collectedForSource, 1)
-          const reqLimit = Math.min(200, Math.max(30, need + 20))
+          const reqLimit = Math.min(200, Math.max(30, need * (noWebsite ? 4 : 1) + 20))
           const r = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ source: src, query: q, city: cityName, slug: citySlug, limit: reqLimit, contacts: collectContacts }),
+            body: JSON.stringify({ source: src, query: q, city: cityName, slug: citySlug, limit: reqLimit, contacts: collect }),
+            signal: controller.signal,
           })
           const data = await r.json().catch(() => ({}))
           if (!r.ok || data?.error) throw new Error(data?.error || `HTTP ${r.status}`)
           const items = Array.isArray(data?.items) ? (data.items as Array<Partial<ResultItem>>) : []
           const remaining = target - collectedForSource
-          const added = mergeItems(items, srcLabel, remaining)
+          const { added, skippedSite } = mergeItems(items, src, srcLabel, remaining)
           collectedForSource += added
-          appendLog(`  получено ${items.length}, новых для ${srcLabel}: ${added} (итого ${collectedForSource}/${target})`)
+          appendLog(`  получено ${items.length}, новых для ${srcLabel}: ${added}${noWebsite ? `, пропущено с сайтом: ${skippedSite}` : ""} (итого ${collectedForSource}/${target})`)
         } catch (e) {
-          const msg = e instanceof Error ? e.message : "Неизвестная ошибка"
-          const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
-            ? `не удалось подключиться к ${endpoint} (проверьте, что сервер запущен и доступен)`
-            : msg
-          appendLog(`  ошибка: ${friendly}`, true)
+          if (stoppedRef.current) {
+            appendLog("  запрос прерван")
+          } else {
+            const msg = e instanceof Error ? e.message : "Неизвестная ошибка"
+            const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
+              ? `не удалось подключиться к ${endpoint} (проверьте, что сервер запущен и доступен)`
+              : msg
+            appendLog(`  ошибка: ${friendly}`, true)
+          }
+        } finally {
+          if (abortRef.current === controller) abortRef.current = null
         }
+        if (stoppedRef.current) break
       }
-      // для внешнего parser-server: закрываем окно платформы после её запросов
-      const closeEndpoint = endpoint.endsWith("/search") ? endpoint.replace(/\/search$/, "/close") : null
-      if (closeEndpoint) fetch(closeEndpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: src }) }).catch(() => {})
+      closeSource()
       sourcesDone += 1
       setProgress(Math.round((sourcesDone / sources.length) * 100))
       appendLog(`[${srcLabel}] собрано: ${collectedForSource}/${target}${collectedForSource < target && !stoppedRef.current ? " (запросы ниши закончились)" : ""}`)
@@ -265,11 +317,16 @@ export function AISearchView() {
     }
 
     appendLog(stoppedRef.current ? "Остановлено." : "Готово.")
+    abortRef.current = null
+    closeCurrentRef.current = null
     setRunning(false)
   }
 
   const stop = () => {
     stoppedRef.current = true
+    abortRef.current?.abort()
+    closeCurrentRef.current?.()
+    closeCurrentRef.current = null
   }
 
   const toggleSelect = (key: string, checked: boolean) => {
@@ -312,7 +369,9 @@ export function AISearchView() {
             name: r.name,
             niche: r.niche || niche,
             city: r.city || cityName,
-            website: r.website || r.url || null,
+            website: r.website || null,
+            yandex_url: r.yandexUrl || null,
+            gis_url: r.gisUrl || null,
             contact: r.phone || null,
             telegram: r.telegram || null,
             description: r.category || null,
@@ -355,6 +414,8 @@ export function AISearchView() {
       ["Instagram", (r) => r.instagram],
       ["WhatsApp", (r) => r.whatsapp],
       ["Сайт", (r) => r.website],
+      ["Яндекс Карты", (r) => r.yandexUrl],
+      ["2ГИС", (r) => r.gisUrl],
       ["Другие соцсети", (r) => r.other],
       ["Адрес", (r) => r.address],
       ["Рейтинг", (r) => r.rating],
@@ -449,8 +510,12 @@ export function AISearchView() {
               2ГИС
             </label>
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={collectContacts} onCheckedChange={(v) => setCollectContacts(v === true)} disabled={running} />
+              <Checkbox checked={collectContacts} onCheckedChange={(v) => setCollectContacts(v === true)} disabled={running || noWebsite} />
               Собирать контакты (телефон, соцсети; медленнее)
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={noWebsite} onCheckedChange={(v) => setNoWebsite(v === true)} disabled={running} />
+              Только без сайта (компании с сайтом пропускать)
             </label>
             <div className="ml-auto w-full max-w-xs grid gap-1.5">
               <Label htmlFor="server">Адрес сервера парсера</Label>
@@ -544,6 +609,9 @@ export function AISearchView() {
                       splitv(r[f]).map((u) => ({ type: /^https?:/.test(u) ? ("link" as const) : ("text" as const), text: label, href: u }))
                     ),
                   ]
+                  const mapLinks: Array<[string, string]> = []
+                  if (r.yandexUrl) mapLinks.push(["Яндекс Карты", r.yandexUrl])
+                  if (r.gisUrl) mapLinks.push(["2ГИС", r.gisUrl])
                   return (
                     <tr key={r.key} className="border-t border-border/50 align-top">
                       <td className="px-4 py-2.5">
@@ -555,8 +623,8 @@ export function AISearchView() {
                         />
                       </td>
                       <td className="px-4 py-2.5 font-medium text-navy">
-                        {r.url ? (
-                          <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                        {(r.yandexUrl || r.gisUrl || r.url) ? (
+                          <a href={r.yandexUrl || r.gisUrl || r.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                             {r.name}
                           </a>
                         ) : r.name}
@@ -573,6 +641,23 @@ export function AISearchView() {
                                 <div key={i}>{c.text}</div>
                               )
                             )}
+                            {mapLinks.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {mapLinks.map(([label, href]) => (
+                                  <a key={label} href={href} target="_blank" rel="noopener noreferrer" className="inline-flex rounded border border-border bg-muted/40 px-1.5 py-0.5 text-xs text-primary hover:bg-accent">
+                                    {label} ↗
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : mapLinks.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {mapLinks.map(([label, href]) => (
+                              <a key={label} href={href} target="_blank" rel="noopener noreferrer" className="inline-flex rounded border border-border bg-muted/40 px-1.5 py-0.5 text-xs text-primary hover:bg-accent">
+                                {label} ↗
+                              </a>
+                            ))}
                           </div>
                         ) : <span className="text-muted-foreground">нет данных</span>}
                       </td>

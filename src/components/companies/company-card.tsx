@@ -228,8 +228,24 @@ function MainInfo({ company: c }: { company: Company }) {
         <Row label="Название">{c.name}</Row>
         <Row label="Ниша">{c.niche}</Row>
         <Row label="Город">{c.city}</Row>
-        <Row label="Сайт / карточка">
+        <Row label="Сайт">
           <LinkValue value={c.website} href={toHref(c.website)} />
+        </Row>
+        <Row label="Карты">
+          {(c.yandex_url || c.gis_url) ? (
+            <div className="flex flex-wrap gap-2">
+              {c.yandex_url && (
+                <a href={toHref(c.yandex_url) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-sm text-primary hover:bg-accent">
+                  Яндекс Карты <ExternalLink className="size-3" />
+                </a>
+              )}
+              {c.gis_url && (
+                <a href={toHref(c.gis_url) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-sm text-primary hover:bg-accent">
+                  2ГИС <ExternalLink className="size-3" />
+                </a>
+              )}
+            </div>
+          ) : <span className="text-muted-foreground">—</span>}
         </Row>
         <Row label="Создана">{formatDateTime(c.created_at)}</Row>
         <Row label="Статус изменён">{formatDateTime(c.status_changed_at)}</Row>

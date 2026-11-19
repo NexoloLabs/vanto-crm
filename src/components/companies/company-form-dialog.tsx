@@ -24,6 +24,8 @@ const schema = z.object({
   niche: z.string().max(300),
   city: z.string().max(200),
   website: z.string().max(1000),
+  yandex_url: z.string().max(1000),
+  gis_url: z.string().max(1000),
   contact: z.string().max(500),
   telegram: z.string().max(300),
   decision_maker: z.string().max(300),
@@ -55,6 +57,8 @@ function toForm(c?: Partial<Company> | null): CompanyFormValues {
     niche: c?.niche ?? "",
     city: c?.city ?? "",
     website: c?.website ?? "",
+    yandex_url: c?.yandex_url ?? "",
+    gis_url: c?.gis_url ?? "",
     contact: c?.contact ?? "",
     telegram: c?.telegram ?? "",
     decision_maker: c?.decision_maker ?? "",
@@ -139,8 +143,14 @@ export function CompanyFormDialog({
             <Field label="Город" htmlFor="city">
               <Input id="city" {...register("city")} />
             </Field>
-            <Field label="Сайт или карточка" htmlFor="website" className="sm:col-span-2">
-              <Input id="website" {...register("website")} placeholder="https://… или ссылка на 2ГИС / Яндекс Карты" />
+            <Field label="Сайт" htmlFor="website">
+              <Input id="website" {...register("website")} placeholder="https://…" />
+            </Field>
+            <Field label="Карточка на Яндекс Картах" htmlFor="yandex_url">
+              <Input id="yandex_url" {...register("yandex_url")} placeholder="https://yandex.ru/maps/…" />
+            </Field>
+            <Field label="Карточка в 2ГИС" htmlFor="gis_url">
+              <Input id="gis_url" {...register("gis_url")} placeholder="https://2gis.ru/…" />
             </Field>
             <Field label="Описание бизнеса" htmlFor="description" className="sm:col-span-2">
               <Textarea id="description" rows={2} {...register("description")} />

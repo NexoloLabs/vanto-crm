@@ -45,6 +45,8 @@ export function contactsText(c: Company) {
     c.contact && `Контакт: ${c.contact}`,
     c.telegram && `Telegram: ${c.telegram}`,
     c.website && `Сайт: ${c.website}`,
+    c.yandex_url && `Яндекс Карты: ${c.yandex_url}`,
+    c.gis_url && `2ГИС: ${c.gis_url}`,
     c.city && `Город: ${c.city}`,
   ]
     .filter(Boolean)

@@ -109,21 +109,21 @@ begin
       who || ' зафиксировал(а) ответ: «' || left(new.response, 140) || '»', new.id, new.name);
   end if;
 
-  if new.name is distinct from old.name then changed := changed || 'название'; end if;
-  if new.niche is distinct from old.niche then changed := changed || 'ниша'; end if;
-  if new.city is distinct from old.city then changed := changed || 'город'; end if;
-  if new.website is distinct from old.website then changed := changed || 'сайт'; end if;
-  if new.contact is distinct from old.contact then changed := changed || 'контакт'; end if;
-  if new.telegram is distinct from old.telegram then changed := changed || 'Telegram'; end if;
-  if new.decision_maker is distinct from old.decision_maker then changed := changed || 'ЛПР'; end if;
-  if new.observations is distinct from old.observations then changed := changed || 'наблюдения'; end if;
-  if new.proposed_product is distinct from old.proposed_product then changed := changed || 'продукт'; end if;
-  if new.first_message_date is distinct from old.first_message_date then changed := changed || 'дата первого сообщения'; end if;
-  if new.follow_up_date is distinct from old.follow_up_date then changed := changed || 'дата повторного сообщения'; end if;
-  if new.next_step is distinct from old.next_step or new.next_step_date is distinct from old.next_step_date then changed := changed || 'следующий шаг'; end if;
-  if new.comment is distinct from old.comment then changed := changed || 'комментарий'; end if;
-  if new.demo_link is distinct from old.demo_link then changed := changed || 'ссылка на демо'; end if;
-  if new.description is distinct from old.description then changed := changed || 'описание'; end if;
+  if new.name is distinct from old.name then changed := array_append(changed, 'название'); end if;
+  if new.niche is distinct from old.niche then changed := array_append(changed, 'ниша'); end if;
+  if new.city is distinct from old.city then changed := array_append(changed, 'город'); end if;
+  if new.website is distinct from old.website then changed := array_append(changed, 'сайт'); end if;
+  if new.contact is distinct from old.contact then changed := array_append(changed, 'контакт'); end if;
+  if new.telegram is distinct from old.telegram then changed := array_append(changed, 'Telegram'); end if;
+  if new.decision_maker is distinct from old.decision_maker then changed := array_append(changed, 'ЛПР'); end if;
+  if new.observations is distinct from old.observations then changed := array_append(changed, 'наблюдения'); end if;
+  if new.proposed_product is distinct from old.proposed_product then changed := array_append(changed, 'продукт'); end if;
+  if new.first_message_date is distinct from old.first_message_date then changed := array_append(changed, 'дата первого сообщения'); end if;
+  if new.follow_up_date is distinct from old.follow_up_date then changed := array_append(changed, 'дата повторного сообщения'); end if;
+  if new.next_step is distinct from old.next_step or new.next_step_date is distinct from old.next_step_date then changed := array_append(changed, 'следующий шаг'); end if;
+  if new.comment is distinct from old.comment then changed := array_append(changed, 'комментарий'); end if;
+  if new.demo_link is distinct from old.demo_link then changed := array_append(changed, 'ссылка на демо'); end if;
+  if new.description is distinct from old.description then changed := array_append(changed, 'описание'); end if;
 
   if array_length(changed, 1) > 0 then
     perform public.log_event('company_updated',

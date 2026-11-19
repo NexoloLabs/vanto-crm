@@ -32,6 +32,8 @@ export interface Company {
   niche: string | null
   city: string | null
   website: string | null
+  yandex_url: string | null
+  gis_url: string | null
   contact: string | null
   telegram: string | null
   decision_maker: string | null
