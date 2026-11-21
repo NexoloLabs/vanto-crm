@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import {
   Building2,
   Columns3,
@@ -53,11 +53,13 @@ import {
   applyFilters,
   filtersFromParams,
   uniqueValues,
+  writeFilters,
   type CompanyFilters,
 } from "./filters"
 import { ImportWizard } from "./import-wizard"
 import { KanbanBoard } from "./kanban-board"
 import { useCompanyActions } from "./use-company-actions"
+import { CompanyListQuery } from "./company-navigation"
 
 const SCORE_OPTIONS = [
   { value: "very_high", label: "90–100 · очень высокий" },
@@ -71,15 +73,21 @@ function toRows(list: Company[]): Row[] {
   return list.map((c) => Object.fromEntries(COMPANY_FIELDS.map((f) => [f.label, displayValue(c, f)])))
 }
 
-export function CompaniesView({ initialView = "table" }: { initialView?: "table" | "kanban" }) {
-  const router = useRouter()
-  const pathname = usePathname()
+function replaceListParams(params: URLSearchParams) {
+  window.history.replaceState(null, "", params.size ? `/companies?${params}` : "/companies")
+}
+
+export function CompaniesView() {
   const sp = useSearchParams()
   const { data: companies = [], isLoading, error } = useCompanies()
-  const [filters, setFilters] = useState<CompanyFilters>(() => filtersFromParams(new URLSearchParams(sp.toString())))
+  const spKey = sp.toString()
+  const filters = useMemo(() => filtersFromParams(new URLSearchParams(spKey)), [spKey])
   const [prefs, setPrefs] = useLocalStorage<TablePrefs>("companies-table", DEFAULT_PREFS)
-  const [view, setView] = useLocalStorage<"table" | "kanban">(`companies-view:${pathname}`, initialView)
-  const [page, setPage] = useState(0)
+  const [preferredView, setPreferredView] = useLocalStorage<"table" | "kanban">("companies-view:/companies", "table")
+  const viewParam = sp.get("view")
+  const view = viewParam === "table" || viewParam === "kanban" ? viewParam : preferredView
+  const pageParam = Number(sp.get("page"))
+  const page = Number.isSafeInteger(pageParam) && pageParam > 1 ? pageParam - 1 : 0
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [importOpen, setImportOpen] = useState(false)
   const [bulkDelete, setBulkDelete] = useState(false)
@@ -87,20 +95,19 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
   const changeStatus = useChangeStatus()
   const remove = useDeleteCompanies()
 
-  // Параметры URL → фильтры (переход с главной, из поиска)
-  const spKey = sp.toString()
+  const createRequested = sp.get("new") === "1"
   useEffect(() => {
-    const p = new URLSearchParams(spKey)
-    setFilters(filtersFromParams(p))
-    setPage(0)
-    if (p.get("new") === "1") {
-      openCreate()
-      p.delete("new")
-      const qs = p.toString()
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spKey])
+    if (!createRequested) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("new") !== "1") return
+    openCreate()
+    params.delete("new")
+    replaceListParams(params)
+  }, [createRequested, openCreate])
+
+  const returnParams = new URLSearchParams(spKey)
+  returnParams.delete("new")
+  returnParams.set("view", view)
 
   const filtered = useMemo(() => applyFilters(companies, filters), [companies, filters])
   const sorted = useMemo(() => sortCompanies(filtered, prefs.sort), [filtered, prefs.sort])
@@ -117,14 +124,28 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
   }, [filtered, selected])
 
   function update(patch: Partial<CompanyFilters>) {
-    setFilters((f) => ({ ...f, ...patch }))
-    setPage(0)
+    const params = new URLSearchParams(window.location.search)
+    writeFilters(params, { ...filtersFromParams(params), ...patch })
+    params.delete("page")
+    replaceListParams(params)
   }
 
   function clearFilters() {
-    setFilters({ ...EMPTY_FILTERS, q: filters.q })
-    setPage(0)
-    if (spKey) router.replace(pathname, { scroll: false })
+    update({ ...EMPTY_FILTERS, q: filters.q })
+  }
+
+  function setPage(page: number) {
+    const params = new URLSearchParams(window.location.search)
+    if (page > 0) params.set("page", String(page + 1))
+    else params.delete("page")
+    replaceListParams(params)
+  }
+
+  function setView(view: "table" | "kanban") {
+    setPreferredView(view)
+    const params = new URLSearchParams(window.location.search)
+    params.set("view", view)
+    replaceListParams(params)
   }
 
   async function bulkStatus(status: CompanyStatus) {
@@ -188,7 +209,7 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
   return (
     <div className="animate-fade-up">
       <PageHeader
-        title={view === "kanban" ? "Воронка продаж" : "Все компании"}
+        title="Все компании"
         description={
           isLoading
             ? "Загрузка…"
@@ -449,7 +470,9 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
           />
         </div>
       ) : view === "kanban" ? (
-        <KanbanBoard companies={filtered} handlers={handlers} />
+        <CompanyListQuery value={returnParams.toString()}>
+          <KanbanBoard companies={filtered} handlers={handlers} />
+        </CompanyListQuery>
       ) : filtered.length === 0 ? (
         <div className="vanto-card">
           <EmptyState
@@ -457,23 +480,25 @@ export function CompaniesView({ initialView = "table" }: { initialView?: "table"
             title="Ничего не найдено"
             description="Попробуйте изменить запрос или сбросить фильтры."
             action={
-              <Button variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>
+              <Button variant="outline" onClick={() => update(EMPTY_FILTERS)}>
                 <RotateCcw /> Сбросить всё
               </Button>
             }
           />
         </div>
       ) : (
-        <CompaniesTable
-          rows={sorted}
-          prefs={prefs}
-          setPrefs={(fn) => setPrefs((p) => fn(p))}
-          page={page}
-          setPage={setPage}
-          selected={selected}
-          setSelected={setSelected}
-          actions={handlers}
-        />
+        <CompanyListQuery value={returnParams.toString()}>
+          <CompaniesTable
+            rows={sorted}
+            prefs={prefs}
+            setPrefs={(fn) => setPrefs((p) => fn(p))}
+            page={page}
+            setPage={setPage}
+            selected={selected}
+            setSelected={setSelected}
+            actions={handlers}
+          />
+        </CompanyListQuery>
       )}
 
       {dialogs}

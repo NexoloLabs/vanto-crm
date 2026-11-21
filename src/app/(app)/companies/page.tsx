@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Все компании" }
 export default function CompaniesPage() {
   return (
     <Suspense>
-      <CompaniesView initialView="table" />
+      <CompaniesView />
     </Suspense>
   )
 }

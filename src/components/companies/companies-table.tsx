@@ -10,6 +10,7 @@ import type { Company } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { COLUMN_MAP, type CompanyColumn, type TablePrefs } from "./columns"
 import { CompanyRowActions, type RowActionHandlers } from "./row-actions"
+import { useCompanyDetailsHref } from "./company-navigation"
 
 const SELECT_W = 44
 const ACTIONS_W = 52
@@ -58,6 +59,7 @@ export function CompaniesTable({
   actions: RowActionHandlers
 }) {
   const router = useRouter()
+  const companyDetailsHref = useCompanyDetailsHref()
   const columns = useMemo(() => {
     const visible = prefs.visible.map((id) => COLUMN_MAP[id]).filter((c): c is CompanyColumn => Boolean(c))
     const pinned = visible.filter((c) => prefs.pinned.includes(c.id))
@@ -200,6 +202,7 @@ export function CompaniesTable({
           <tbody>
             {pageRows.map((r) => {
               const isSel = selected.has(r.id)
+              const href = companyDetailsHref(r.id)
               return (
                 <tr
                   key={r.id}
@@ -207,7 +210,7 @@ export function CompaniesTable({
                   className="group/row cursor-pointer"
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("a,button,[role=checkbox],[data-no-row]")) return
-                    router.push(`/companies/${r.id}`)
+                    router.push(href)
                   }}
                 >
                   <td className={cn("sticky left-0 z-2 border-b px-3 py-2.5", stickyBg)} data-no-row>
@@ -232,11 +235,11 @@ export function CompaniesTable({
                         c.id === lastPinned && "shadow-[inset_-1px_0_0_var(--border)]"
                       )}
                     >
-                      <div className="flex min-w-0 items-center">{c.render(r)}</div>
+                      <div className="flex min-w-0 items-center">{c.render(r, href)}</div>
                     </td>
                   ))}
                   <td className={cn("sticky right-0 z-2 border-b px-2 py-1.5", stickyBg)} data-no-row>
-                    <CompanyRowActions company={r} handlers={actions} />
+                    <CompanyRowActions company={r} handlers={actions} openHref={href} />
                   </td>
                 </tr>
               )

@@ -46,7 +46,26 @@ export function filtersFromParams(sp: URLSearchParams): CompanyFilters {
   f.paid = sp.get("paid") ?? ""
   const score = sp.get("score")
   if (score) f.score = score as CompanyFilters["score"]
+  f.demoOnly = sp.get("demoOnly") === "1"
   return f
+}
+
+export function writeFilters(params: URLSearchParams, filters: CompanyFilters) {
+  const values = {
+    q: filters.q,
+    status: filters.statuses.join(","),
+    filter: filters.preset,
+    niche: filters.niche,
+    city: filters.city,
+    demo: filters.demo,
+    paid: filters.paid,
+    score: filters.score,
+    demoOnly: filters.demoOnly ? "1" : "",
+  }
+  for (const [key, value] of Object.entries(values)) {
+    if (value) params.set(key, value)
+    else params.delete(key)
+  }
 }
 
 export function activeFilterCount(f: CompanyFilters) {

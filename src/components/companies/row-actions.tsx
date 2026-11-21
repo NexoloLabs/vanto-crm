@@ -66,12 +66,12 @@ export function CompanyRowActions({
   company,
   handlers,
   trigger,
-  hideOpen,
+  openHref,
 }: {
   company: Company
   handlers: RowActionHandlers
   trigger?: React.ReactElement
-  hideOpen?: boolean
+  openHref?: string
 }) {
   return (
     <DropdownMenu>
@@ -85,8 +85,8 @@ export function CompanyRowActions({
         }
       />
       <DropdownMenuContent align="end" className="w-60">
-        {!hideOpen && (
-          <DropdownMenuItem render={<Link href={`/companies/${company.id}`} />}>
+        {openHref && (
+          <DropdownMenuItem render={<Link href={openHref} />}>
             <ExternalLink /> Открыть карточку
           </DropdownMenuItem>
         )}

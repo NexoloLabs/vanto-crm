@@ -28,6 +28,7 @@ import { formatDate, formatMoney, todayISO } from "@/lib/format"
 import type { Company } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { CompanyRowActions, type RowActionHandlers } from "./row-actions"
+import { useCompanyDetailsHref } from "./company-navigation"
 
 type Columns = Record<CompanyStatus, string[]>
 
@@ -48,6 +49,7 @@ function sameColumns(a: Columns, b: Columns) {
 }
 
 function CardBody({ c, handlers, dragging }: { c: Company; handlers?: RowActionHandlers; dragging?: boolean }) {
+  const href = useCompanyDetailsHref()(c.id)
   const overdue = c.next_step_date && c.next_step_date < todayISO()
   return (
     <div
@@ -60,7 +62,7 @@ function CardBody({ c, handlers, dragging }: { c: Company; handlers?: RowActionH
         <GripVertical className="mt-0.5 size-4 shrink-0 cursor-grab text-muted-foreground/50 group-hover:text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <Link
-            href={`/companies/${c.id}`}
+            href={href}
             className="line-clamp-2 text-[13.5px] leading-snug font-semibold text-navy hover:text-primary"
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -81,6 +83,7 @@ function CardBody({ c, handlers, dragging }: { c: Company; handlers?: RowActionH
             <CompanyRowActions
               company={c}
               handlers={handlers}
+              openHref={href}
               trigger={
                 <Button variant="ghost" size="icon-xs" className="opacity-60 group-hover:opacity-100" aria-label="Действия">
                   <MoreHorizontal />

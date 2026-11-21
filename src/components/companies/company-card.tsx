@@ -101,9 +101,9 @@ function Text({ value, empty = "Не заполнено" }: { value: string | nu
   return <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground/90">{value}</p>
 }
 
-export function CompanyCard({ id }: { id: string }) {
+export function CompanyCard({ id, listHref }: { id: string; listHref: string }) {
   const { data: company, isLoading, error } = useCompany(id)
-  const { handlers, dialogs } = useCompanyActions({ afterDeleteHref: "/companies" })
+  const { handlers, dialogs } = useCompanyActions({ afterDeleteHref: listHref })
 
   if (error) return <ErrorState error={error} />
   if (isLoading)
@@ -124,7 +124,7 @@ export function CompanyCard({ id }: { id: string }) {
           title="Компания не найдена"
           description="Возможно, она была удалена."
           action={
-            <Button render={<Link href="/companies" />} nativeButton={false}>
+            <Button render={<Link href={listHref} />} nativeButton={false}>
               К списку компаний
             </Button>
           }
@@ -134,7 +134,7 @@ export function CompanyCard({ id }: { id: string }) {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <CardHeader company={company} handlers={handlers} />
+      <CardHeader company={company} handlers={handlers} listHref={listHref} />
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
           <MainInfo company={company} />
@@ -164,10 +164,10 @@ export function CompanyCard({ id }: { id: string }) {
   )
 }
 
-function CardHeader({ company, handlers }: { company: Company; handlers: ReturnType<typeof useCompanyActions>["handlers"] }) {
+function CardHeader({ company, handlers, listHref }: { company: Company; handlers: ReturnType<typeof useCompanyActions>["handlers"]; listHref: string }) {
   return (
     <div className="vanto-card animate-fade-up p-5">
-      <Link href="/companies" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary">
+      <Link href={listHref} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary">
         <ArrowLeft className="size-4" /> Все компании
       </Link>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -214,7 +214,7 @@ function CardHeader({ company, handlers }: { company: Company; handlers: ReturnT
           <Button variant="outline" size="icon" className="bg-card" onClick={() => copyContacts(company)} aria-label="Копировать контакты">
             <Copy />
           </Button>
-          <CompanyRowActions company={company} handlers={handlers} hideOpen />
+          <CompanyRowActions company={company} handlers={handlers} />
         </div>
       </div>
     </div>

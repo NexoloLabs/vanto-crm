@@ -10,7 +10,6 @@ import {
   Search,
   Settings,
   Sparkles,
-  KanbanSquare,
   type LucideIcon,
 } from "lucide-react"
 
@@ -26,7 +25,6 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/", label: "Главная", icon: LayoutDashboard },
       { href: "/companies", label: "Все компании", icon: Building2 },
-      { href: "/pipeline", label: "Воронка продаж", icon: KanbanSquare },
       { href: "/tasks", label: "Задачи и напоминания", icon: ListChecks },
     ],
   },

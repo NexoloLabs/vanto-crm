@@ -14,7 +14,7 @@ export interface CompanyColumn {
   width: number
   minWidth?: number
   sort?: (c: Company) => string | number | null
-  render: (c: Company) => ReactNode
+  render: (c: Company, detailsHref: string) => ReactNode
   /** Колонка видна по умолчанию */
   defaultVisible: boolean
 }
@@ -51,8 +51,8 @@ export const COMPANY_COLUMNS: CompanyColumn[] = [
     minWidth: 140,
     sort: (c) => lower(c.name),
     defaultVisible: true,
-    render: (c) => (
-      <Link href={`/companies/${c.id}`} className="block truncate font-semibold text-navy hover:text-primary" title={c.name}>
+    render: (c, detailsHref) => (
+      <Link href={detailsHref} className="block truncate font-semibold text-navy hover:text-primary" title={c.name}>
         {c.name}
         {c.is_demo && <span className="ml-1.5 rounded bg-amber-100 px-1 py-px text-[10px] font-medium text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">демо</span>}
       </Link>

@@ -314,7 +314,7 @@ function DashboardBody({ companies, tasks, payments }: { companies: Company[]; t
       <section className="vanto-card p-5">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-semibold text-navy">Воронка продаж</h2>
-          <Link href="/pipeline" className="text-sm font-medium text-primary hover:underline">
+          <Link href="/companies?view=kanban" className="text-sm font-medium text-primary hover:underline">
             Открыть канбан
           </Link>
         </div>
