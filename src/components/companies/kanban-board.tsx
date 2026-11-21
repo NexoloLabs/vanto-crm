@@ -1,22 +1,23 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState, type ComponentProps } from "react"
 import Link from "next/link"
 import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
-  TouchSensor,
   closestCorners,
+  pointerWithin,
+  useDndContext,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
-  type DragOverEvent,
+  type CollisionDetection,
   type DragStartEvent,
 } from "@dnd-kit/core"
-import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { CalendarClock, GripVertical, MapPin, MoreHorizontal } from "lucide-react"
 import { toast } from "sonner"
@@ -44,11 +45,28 @@ function group(companies: Company[]): Columns {
   return out
 }
 
-function sameColumns(a: Columns, b: Columns) {
-  return COMPANY_STATUSES.every((s) => a[s.value].join("|") === b[s.value].join("|"))
+const detectDrop: CollisionDetection = (args) => {
+  if (!args.pointerCoordinates) {
+    const targets = args.droppableContainers.filter(({ id }) => id !== args.active.id)
+    return closestCorners({ ...args, droppableContainers: targets })
+  }
+
+  const hits = pointerWithin(args)
+  const column = hits.find(({ id }) => String(id).startsWith("col:"))
+  if (!column) return []
+  const status = String(column.id).slice(4)
+  const card = hits.find(({ id, data }) =>
+    !String(id).startsWith("col:") && data?.droppableContainer.data.current?.status === status
+  )
+  return [card ?? column]
 }
 
-function CardBody({ c, handlers, dragging }: { c: Company; handlers?: RowActionHandlers; dragging?: boolean }) {
+function CardBody({ c, handlers, dragging, handle }: {
+  c: Company
+  handlers?: RowActionHandlers
+  dragging?: boolean
+  handle?: ComponentProps<"button">
+}) {
   const href = useCompanyDetailsHref()(c.id)
   const overdue = c.next_step_date && c.next_step_date < todayISO()
   return (
@@ -59,7 +77,16 @@ function CardBody({ c, handlers, dragging }: { c: Company; handlers?: RowActionH
       )}
     >
       <div className="flex items-start gap-1.5">
-        <GripVertical className="mt-0.5 size-4 shrink-0 cursor-grab text-muted-foreground/50 group-hover:text-muted-foreground" />
+        {handle ? (
+          <button
+            type="button"
+            {...handle}
+            aria-label={`Переместить ${c.name}`}
+            className="mt-0.5 shrink-0 touch-none cursor-grab rounded text-muted-foreground/60 hover:text-foreground focus-visible:outline-2 disabled:cursor-wait"
+          >
+            <GripVertical className="size-4" />
+          </button>
+        ) : <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground/50" />}
         <div className="min-w-0 flex-1">
           <Link
             href={href}
@@ -115,17 +142,19 @@ function CardBody({ c, handlers, dragging }: { c: Company; handlers?: RowActionH
   )
 }
 
-function SortableCard({ c, handlers }: { c: Company; handlers: RowActionHandlers }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id })
+function SortableCard({ c, handlers, saving }: { c: Company; handlers: RowActionHandlers; saving: boolean }) {
+  const { attributes, listeners, setActivatorNodeRef, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: c.id,
+    data: { status: c.status },
+    disabled: { draggable: saving, droppable: false },
+  })
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("touch-manipulation", isDragging && "opacity-40")}
-      {...attributes}
-      {...listeners}
+      className={cn(isDragging && "opacity-40")}
     >
-      <CardBody c={c} handlers={handlers} />
+      <CardBody c={c} handlers={handlers} handle={{ ...attributes, ...listeners, ref: setActivatorNodeRef, disabled: saving }} />
     </div>
   )
 }
@@ -135,33 +164,31 @@ function Column({
   ids,
   byId,
   handlers,
+  saving,
 }: {
   status: (typeof COMPANY_STATUSES)[number]
   ids: string[]
   byId: Map<string, Company>
   handlers: RowActionHandlers
+  saving: boolean
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `col:${status.value}` })
+  const { setNodeRef } = useDroppable({ id: `col:${status.value}`, data: { status: status.value } })
+  const { over } = useDndContext()
+  const isOver = over?.data.current?.status === status.value
   const items = ids.map((id) => byId.get(id)).filter((c): c is Company => Boolean(c))
   const sum = items.reduce((s, c) => s + Number(c.proposed_price ?? 0), 0)
   return (
-    <div className="flex w-[280px] shrink-0 flex-col rounded-2xl bg-muted/60">
+    <div ref={setNodeRef} className={cn("flex w-[280px] shrink-0 flex-col rounded-2xl bg-muted/60", isOver && "bg-primary/5 ring-2 ring-primary/20 ring-inset")}>
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <span className="size-2.5 rounded-full" style={{ background: status.color }} />
         <span className="truncate text-[13px] font-semibold text-navy">{status.label}</span>
         <span className="rounded-full bg-card px-1.5 text-[11px] font-semibold text-muted-foreground">{items.length}</span>
         {sum > 0 && <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">{formatMoney(sum)}</span>}
       </div>
-      <div
-        ref={setNodeRef}
-        className={cn(
-          "flex min-h-[120px] flex-1 flex-col gap-2 rounded-xl p-2 transition-colors",
-          isOver && "bg-primary/5 ring-2 ring-primary/20 ring-inset"
-        )}
-      >
+      <div className="flex min-h-[120px] flex-1 flex-col gap-2 rounded-xl p-2">
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {items.map((c) => (
-            <SortableCard key={c.id} c={c} handlers={handlers} />
+            <SortableCard key={c.id} c={c} handlers={handlers} saving={saving} />
           ))}
         </SortableContext>
         {items.length === 0 && (
@@ -174,74 +201,45 @@ function Column({
   )
 }
 
-export function KanbanBoard({ companies, handlers }: { companies: Company[]; handlers: RowActionHandlers }) {
+export function KanbanBoard({ companies, handlers, matchesFilters }: {
+  companies: Company[]
+  handlers: RowActionHandlers
+  matchesFilters: (company: Company) => boolean
+}) {
   const byId = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies])
-  const [columns, setColumns] = useState<Columns>(() => group(companies))
+  const columns = useMemo(() => group(companies), [companies])
   const [activeId, setActiveId] = useState<string | null>(null)
   const change = useChangeStatus()
 
-  // Синхронизация с данными сервера. Пока идёт перетаскивание или не завершилась
-  // мутация смены статуса, локальный порядок колонок считается источником правды:
-  // иначе сразу после drop колонки успевали откатиться к старым данным и карточка
-  // «улетала» назад (анимация возвращения) до прихода ответа сервера.
-  useEffect(() => {
-    if (activeId || change.isPending) return
-    const next = group(companies)
-    setColumns((prev) => (sameColumns(prev, next) ? prev : next))
-  }, [companies, activeId, change.isPending])
-
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
-
-  const findColumn = (id: string): CompanyStatus | null => {
-    if (id.startsWith("col:")) return id.slice(4) as CompanyStatus
-    for (const s of COMPANY_STATUSES) if (columns[s.value].includes(id)) return s.value
-    return null
-  }
 
   function onDragStart(e: DragStartEvent) {
     setActiveId(String(e.active.id))
   }
 
-  function onDragOver(e: DragOverEvent) {
-    const { active, over } = e
-    if (!over) return
-    const from = findColumn(String(active.id))
-    const to = findColumn(String(over.id))
-    if (!from || !to || from === to) return
-    setColumns((cols) => {
-      const fromItems = cols[from].filter((id) => id !== active.id)
-      const toItems = [...cols[to]]
-      const overIndex = toItems.indexOf(String(over.id))
-      toItems.splice(overIndex >= 0 ? overIndex : toItems.length, 0, String(active.id))
-      return { ...cols, [from]: fromItems, [to]: toItems }
-    })
-  }
-
   async function onDragEnd(e: DragEndEvent) {
     const id = String(e.active.id)
-    const over = e.over ? String(e.over.id) : null
     const company = byId.get(id)
+    const to = e.over?.data.current?.status as CompanyStatus | undefined
     setActiveId(null)
-    if (!company || !over) {
-      setColumns(group(companies))
-      return
-    }
-    const to = findColumn(over)
-    if (!to) return
+    if (!company || !to || !e.over || change.isPending) return
 
-    let list = [...columns[to]]
-    const oldIndex = list.indexOf(id)
-    const overIndex = over.startsWith("col:") ? list.length - 1 : list.indexOf(over)
-    if (oldIndex !== -1 && overIndex !== -1 && oldIndex !== overIndex) {
-      list.splice(oldIndex, 1)
-      list.splice(overIndex, 0, id)
+    // До отпускания карточка остаётся в исходной колонке: её узел нужен dnd-kit.
+    const statusChanged = company.status !== to
+    let list = columns[to]
+    const overIndex = list.indexOf(String(e.over.id))
+    if (statusChanged) {
+      const index = overIndex < 0 ? list.length : overIndex
+      list = [...list.slice(0, index), id, ...list.slice(index)]
+    } else {
+      const oldIndex = list.indexOf(id)
+      const nextIndex = overIndex < 0 ? list.length - 1 : overIndex
+      if (oldIndex < 0 || oldIndex === nextIndex) return
+      list = arrayMove(list, oldIndex, nextIndex)
     }
-    if (oldIndex === -1) list = [...list, id]
-    setColumns((cols) => ({ ...cols, [to]: list }))
 
     // Позиция = середина между соседями (дробные позиции, без перенумерации)
     const idx = list.indexOf(id)
@@ -253,12 +251,13 @@ export function KanbanBoard({ companies, handlers }: { companies: Company[]; han
     else if (next !== undefined) position = next - 1024
     else position = 0
 
-    const statusChanged = company.status !== to
     if (!statusChanged && company.position === position) return
     try {
       await change.change([id], to, position)
       if (statusChanged) {
-        toast.success(`«${company.name}» → ${STATUS_MAP[to].label}`)
+        toast.success(`«${company.name}» → ${STATUS_MAP[to].label}`, {
+          description: matchesFilters({ ...company, status: to }) ? undefined : "Карточка скрыта текущими фильтрами.",
+        })
         if (to === "paid" && company.paid_status === "no") {
           toast.info("Зафиксируйте оплату, чтобы она попала в выручку", {
             action: { label: "Записать", onClick: () => handlers.onPayment({ ...company, status: to }) },
@@ -266,8 +265,7 @@ export function KanbanBoard({ companies, handlers }: { companies: Company[]; han
         }
       }
     } catch {
-      // Сервер отклонил изменение: кеш откатит onError мутации (с тостом),
-      // а колонки вернутся к серверным данным через эффект синхронизации выше.
+      // Мутация восстановит кеш и покажет ошибку сохранения.
     }
   }
 
@@ -276,14 +274,10 @@ export function KanbanBoard({ companies, handlers }: { companies: Company[]; han
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCorners}
+      collisionDetection={detectDrop}
       onDragStart={onDragStart}
-      onDragOver={onDragOver}
       onDragEnd={onDragEnd}
-      onDragCancel={() => {
-        setActiveId(null)
-        setColumns(group(companies))
-      }}
+      onDragCancel={() => setActiveId(null)}
       accessibility={{
         screenReaderInstructions: {
           draggable: "Нажмите пробел, чтобы взять карточку. Стрелками перемещайте, пробелом — отпустите, Escape — отмена.",
@@ -293,11 +287,11 @@ export function KanbanBoard({ companies, handlers }: { companies: Company[]; han
       <div className="-mx-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div className="flex gap-3">
           {COMPANY_STATUSES.map((s) => (
-            <Column key={s.value} status={s} ids={columns[s.value]} byId={byId} handlers={handlers} />
+            <Column key={s.value} status={s} ids={columns[s.value]} byId={byId} handlers={handlers} saving={change.isPending} />
           ))}
         </div>
       </div>
-      <DragOverlay dropAnimation={{ duration: 180 }}>{active ? <CardBody c={active} dragging /> : null}</DragOverlay>
+      <DragOverlay dropAnimation={null}>{active ? <CardBody c={active} dragging /> : null}</DragOverlay>
     </DndContext>
   )
 }

@@ -74,7 +74,8 @@ export function useUpdateCompanies() {
   return useMutation({
     mutationFn: async ({ ids, values }: { ids: string[]; values: Partial<Company> }) => {
       const payload = cleanInput(values)
-      unwrap(await createClient().from("companies").update(payload).in("id", ids).select("id"))
+      const updated = unwrap(await createClient().from("companies").update(payload).in("id", ids).select("id"))
+      if (ids.length > 0 && updated.length === 0) throw new Error("Компании не найдены или нет доступа к их изменению")
     },
     onMutate: async ({ ids, values }) => {
       await qc.cancelQueries({ queryKey: companyKeys.all })

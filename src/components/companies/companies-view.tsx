@@ -471,7 +471,11 @@ export function CompaniesView() {
         </div>
       ) : view === "kanban" ? (
         <CompanyListQuery value={returnParams.toString()}>
-          <KanbanBoard companies={filtered} handlers={handlers} />
+          <KanbanBoard
+            companies={filtered}
+            handlers={handlers}
+            matchesFilters={(company) => applyFilters([company], filters).length > 0}
+          />
         </CompanyListQuery>
       ) : filtered.length === 0 ? (
         <div className="vanto-card">
