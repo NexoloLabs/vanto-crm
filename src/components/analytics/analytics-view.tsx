@@ -220,7 +220,7 @@ function AnalyticsBody({
     const responded = firstMessages.filter((c) => c.response?.trim())
     const demos = companies.filter((c) => c.demo_status === "done" || c.demo_status === "sent")
     const pipeline = companies
-      .filter((c) => !["paid", "rejected"].includes(c.status))
+      .filter((c) => !["paid", "rejected", "deferred"].includes(c.status))
       .reduce((s, c) => s + Number(c.proposed_price ?? 0), 0)
     const allPaid = companies.filter((c) => c.paid_status !== "no").length
     const tasksDone = tasks.filter((t) => t.status === "done" && inRange(t.completed_at, from, to)).length

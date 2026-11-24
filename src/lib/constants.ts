@@ -9,6 +9,7 @@ export const COMPANY_STATUSES = [
   { value: "discussion", label: "Обсуждение", short: "Обсуждение", color: "#f59e0b", from: "#f6a23a", to: "#e9831b", badge: "bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25" },
   { value: "paid", label: "Оплачено", short: "Оплачено", color: "#10b981", from: "#22b07d", to: "#13945f", badge: "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25" },
   { value: "rejected", label: "Отказ", short: "Отказ", color: "#94a3b8", from: "#8792a8", to: "#6b7590", badge: "bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-slate-500/15 dark:text-slate-300 dark:ring-slate-400/25" },
+  { value: "deferred", label: "Отложено", short: "Отложено", color: "#0e7490", from: "#0e7490", to: "#155e75", badge: "bg-cyan-50 text-cyan-800 ring-cyan-600/15 dark:bg-cyan-500/15 dark:text-cyan-300 dark:ring-cyan-400/25" },
 ] as const
 
 export type CompanyStatus = (typeof COMPANY_STATUSES)[number]["value"]
