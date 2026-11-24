@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Download, Loader2, Pencil, Plus, Search, Square } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useSaveSearchNiche, useSearchNiches } from "@/lib/data/ai-search-niches"
 import { useCompanies, useSaveCompany } from "@/lib/data/companies"
+import { toHref } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const CITIES: [string, string][] = [
@@ -24,7 +25,14 @@ const CITIES: [string, string][] = [
   ["Сочи", "sochi"], ["Калининград", "kaliningrad"],
 ]
 
-const CONTACT_FIELDS = ["phone", "telegram", "vk", "instagram", "whatsapp", "website", "other"] as const
+const SOURCES = [
+  { id: "yandex", label: "Яндекс Карты" },
+  { id: "2gis", label: "2ГИС" },
+  { id: "google", label: "Google Maps" },
+] as const
+type Source = (typeof SOURCES)[number]["id"]
+const CONTACT_FIELDS = ["phone", "email", "telegram", "vk", "instagram", "whatsapp", "website", "other", "contactSource"] as const
+const DETAIL_FIELDS = ["address", "category", "hours", "latitude", "longitude", "url"] as const
 type ContactField = (typeof CONTACT_FIELDS)[number]
 
 type ResultItem = {
@@ -34,12 +42,20 @@ type ResultItem = {
   city: string
   address: string
   rating: string
+  reviewCount: string
+  ratingSource: Source | ""
+  hours: string
+  latitude: string
+  longitude: string
   category: string
   url: string
   yandexUrl: string
   gisUrl: string
+  googleUrl: string
   source: string
   phone: string
+  email: string
+  contactSource: string
   telegram: string
   vk: string
   instagram: string
@@ -47,6 +63,11 @@ type ResultItem = {
   website: string
   other: string
 }
+
+type ParserItem = Partial<
+  Pick<ResultItem, ContactField | "name" | "address" | "category" | "hours" | "url"> &
+  Record<"rating" | "reviewCount" | "latitude" | "longitude", string | number>
+>
 
 type LogEntry = { text: string; err?: boolean }
 
@@ -59,7 +80,12 @@ function normalizeName(name?: string) {
 }
 
 function normalizePhone(p?: string) {
-  return String(p || "").replace(/\D/g, "").replace(/^8(?=\d{10}$)/, "7")
+  const phone = p?.trim() ?? ""
+  const digits = phone.replace(/\D/g, "")
+  if (phone.includes("@") || digits.length < 8) return ""
+  if (phone.startsWith("+")) return digits
+  if (digits.length === 10) return "7" + digits
+  return digits.replace(/^8(?=\d{10}$)/, "7")
 }
 
 function mapKey(value: string) {
@@ -67,6 +93,10 @@ function mapKey(value: string) {
     const url = new URL(value)
     const id = url.pathname.match(/\/(?:org\/(?:[^/]+\/)?|firm\/)(\d+)(?:\/|$)/)?.[1]
     const host = url.hostname.replace(/^www\./, "")
+    if (host === "google.com") {
+      const place = url.pathname.match(/!1s([^!]+)/)?.[1] ?? url.searchParams.get("query_place_id") ?? url.searchParams.get("cid")
+      if (place) return `google.com/${place}`
+    }
     return id ? `${host}/${id}` : `${host}${url.pathname.replace(/\/$/, "")}`
   } catch {
     return value.trim()
@@ -75,6 +105,19 @@ function mapKey(value: string) {
 
 const splitv = (s?: string) => String(s || "").split(/;\s*/).map((x) => x.trim()).filter(Boolean)
 const union = (a?: string, b?: string) => [...new Set([...splitv(a), ...splitv(b)])].join("; ")
+const googleNote = "Google Maps: "
+
+function parserEndpoint(value: string) {
+  try {
+    const url = new URL(value.trim())
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) return null
+    const path = url.pathname.replace(/\/+$/, "")
+    url.pathname = path.endsWith("/search") ? path : `${path}/search`
+    return url.href
+  } catch {
+    return null
+  }
+}
 
 // Профили на max.ru — не сайт компании, поэтому в «Сайт» их не кладём
 const isMaxProfile = (value: string) => {
@@ -85,7 +128,10 @@ const isMaxProfile = (value: string) => {
     return /(^|[/.@])max\.ru([/?#]|$)/i.test(value)
   }
 }
-const cleanWebsite = (value?: string) => splitv(value).filter((u) => !isMaxProfile(u)).join("; ")
+const cleanWebsite = (value?: string) => splitv(value).flatMap((url) => {
+  const href = toHref(url)
+  return href && !isMaxProfile(href) ? [href] : []
+}).join("; ")
 
 const SOCIAL_LABELS: Array<[ContactField, string]> = [
   ["telegram", "Telegram"],
@@ -94,6 +140,7 @@ const SOCIAL_LABELS: Array<[ContactField, string]> = [
   ["whatsapp", "WhatsApp"],
   ["website", "Сайт"],
   ["other", "Соцсеть"],
+  ["contactSource", "Источник контакта"],
 ]
 
 export function AISearchView() {
@@ -108,9 +155,12 @@ export function AISearchView() {
   const [citySlug, setCitySlug] = useState(CITIES[0]?.[1] || "moscow")
   const [targetPerSource, setTargetPerSource] = useState("5")
   const [collectContacts, setCollectContacts] = useState(true)
+  const [scanWebsites, setScanWebsites] = useState(false)
+  const [districtsText, setDistrictsText] = useState("")
   const [noWebsite, setNoWebsite] = useState(false)
   const [useYandex, setUseYandex] = useState(true)
   const [use2gis, setUse2gis] = useState(true)
+  const [useGoogle, setUseGoogle] = useState(false)
   const [server, setServer] = useState("http://localhost:3000/search")
   const [running, setRunning] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -122,6 +172,12 @@ export function AISearchView() {
   const abortRef = useRef<AbortController | null>(null)
   const closeCurrentRef = useRef<(() => Promise<void>) | null>(null)
 
+  useEffect(() => () => {
+    stoppedRef.current = true
+    abortRef.current?.abort()
+    void closeCurrentRef.current?.()
+  }, [])
+
   const crmKeys = useMemo(() => {
     const maps = new Set<string>()
     const byName = new Map<string, typeof crmCompanies>()
@@ -131,7 +187,8 @@ export function AISearchView() {
       const namesakes = byName.get(n) ?? []
       namesakes.push(c)
       byName.set(n, namesakes)
-      for (const url of [c.yandex_url, c.gis_url]) {
+      const googleUrl = c.observations?.split("\n").find((line) => line.startsWith(googleNote))?.slice(googleNote.length)
+      for (const url of [c.yandex_url, c.gis_url, googleUrl]) {
         if (url) maps.add(mapKey(url))
       }
       for (const phone of splitv(c.contact ?? undefined)) {
@@ -188,9 +245,8 @@ export function AISearchView() {
   }
 
   const runSearch = async () => {
-    const sources: Array<"yandex" | "2gis"> = []
-    if (useYandex) sources.push("yandex")
-    if (use2gis) sources.push("2gis")
+    const enabled = { yandex: useYandex, "2gis": use2gis, google: useGoogle }
+    const sources = SOURCES.filter(({ id }) => enabled[id])
     if (!sources.length) {
       appendLog("Выберите хотя бы один источник.", true)
       toast.error("Выберите хотя бы один источник")
@@ -202,20 +258,21 @@ export function AISearchView() {
       toast.error("Добавьте хотя бы один запрос")
       return
     }
-    const srv = server.trim().replace(/\/$/, "")
-    if (!srv) {
-      appendLog("Укажите адрес сервера парсера.", true)
-      toast.error("Укажите адрес сервера парсера")
+    const endpoint = parserEndpoint(server)
+    if (!endpoint) {
+      appendLog("Укажите корректный HTTP(S)-адрес сервера парсера.", true)
+      toast.error("Укажите корректный адрес сервера парсера")
       return
     }
-    const endpoint = srv.endsWith("/search") || srv.endsWith("/api/ai/search") ? srv : `${srv}/search`
     const target = Number(targetPerSource)
     if (!Number.isInteger(target) || target < 1 || target > 200) {
       toast.error("Введите количество компаний от 1 до 200")
       return
     }
     // сайт узнаём из контактов, поэтому при фильтре «без сайта» собираем их принудительно
-    const collect = collectContacts || noWebsite
+    const collect = collectContacts || noWebsite || scanWebsites
+    const districts = [...new Set(districtsText.split(/[,\n]/).map((d) => d.trim()).filter(Boolean))]
+    const closeEndpoint = endpoint.replace(/\/search$/, "/close")
 
     stoppedRef.current = false
     setResults([])
@@ -231,23 +288,24 @@ export function AISearchView() {
     let sourcesDone = 0
     let hasShortfall = false
 
-    const isInCrm = (name: string, phone: string, url: string, src: "yandex" | "2gis") => {
+    const isInCrm = (name: string, phone: string, url: string, src: Source) => {
       if (url && crmKeys.maps.has(mapKey(url))) return true
       if (splitv(phone).some((p) => crmKeys.phones.has(normalizePhone(p)))) return true
       return crmKeys.byName.get(normalizeName(name))?.some((company) => {
         if (company.city && normalizeName(company.city) !== normalizeName(cityName)) return false
-        const existingUrl = src === "yandex" ? company.yandex_url : company.gis_url
+        const existingUrl = src === "yandex" ? company.yandex_url : src === "2gis" ? company.gis_url :
+          company.observations?.split("\n").find((line) => line.startsWith(googleNote))
         return !url || !existingUrl
       })
     }
 
-    const mergeItems = (items: Array<Partial<ResultItem>>, src: "yandex" | "2gis", sourceLabel: string, limitRemaining: number) => {
+    const mergeItems = (items: ParserItem[], src: Source, sourceLabel: string, limitRemaining: number) => {
       let addedForSource = 0
       let skippedSite = 0
       let skippedCrm = 0
       let duplicates = 0
       for (const it of items) {
-        const name = String(it.name || "").trim()
+        const name = it?.name?.trim()
         if (!name) continue
         const website = cleanWebsite(it.website)
         if (noWebsite && splitv(website).length) {
@@ -256,10 +314,13 @@ export function AISearchView() {
         }
         const address = String(it.address || "")
         const phone = String(it.phone || "")
-        const mapUrl = String(it.url || "")
+        const mapUrl = toHref(it.url) ?? ""
         const yandexUrl = src === "yandex" ? mapUrl : ""
         const gisUrl = src === "2gis" ? mapUrl : ""
-        const keys = [normalizeKey(name, address)]
+        const googleUrl = src === "google" ? mapUrl : ""
+        const rating = String(it.rating ?? "")
+        const reviewCount = String(it.reviewCount ?? "")
+        const keys = address || !mapUrl ? [normalizeKey(name, address)] : []
         if (mapUrl) keys.push("url:" + mapKey(mapUrl))
         splitv(phone).forEach((p) => {
           const np = normalizePhone(p)
@@ -269,12 +330,18 @@ export function AISearchView() {
         if (existing) {
           duplicates += 1
           for (const f of CONTACT_FIELDS) existing[f] = union(existing[f], f === "website" ? website : it[f])
-          for (const f of ["address", "rating", "category", "url"] as const) {
-            if (!existing[f] && it[f]) existing[f] = String(it[f])
+          for (const f of DETAIL_FIELDS) {
+            if (!existing[f] && it[f] != null) existing[f] = f === "url" ? mapUrl : String(it[f])
+          }
+          if ((rating || reviewCount) && (!existing.ratingSource || existing.ratingSource === src)) {
+            existing.ratingSource = src
+            existing.rating ||= rating
+            existing.reviewCount ||= reviewCount
           }
           if (!existing.yandexUrl && yandexUrl) existing.yandexUrl = yandexUrl
           if (!existing.gisUrl && gisUrl) existing.gisUrl = gisUrl
-          if (!existing.source.includes(sourceLabel)) existing.source += ", " + sourceLabel
+          if (!existing.googleUrl && googleUrl) existing.googleUrl = googleUrl
+          if (!existing.source.split(", ").includes(sourceLabel)) existing.source += ", " + sourceLabel
           keys.forEach((k) => index.set(k, existing))
           continue
         }
@@ -284,18 +351,26 @@ export function AISearchView() {
         }
         if (addedForSource >= limitRemaining) continue
         const row: ResultItem = {
-          key: keys[0] || `${normalizeName(name)}:${Date.now()}:${Math.random()}`,
+          key: keys[0],
           name,
           niche,
           city: cityName,
           address,
-          rating: String(it.rating || ""),
+          rating,
+          reviewCount,
+          ratingSource: rating || reviewCount ? src : "",
+          hours: String(it.hours ?? ""),
+          latitude: String(it.latitude ?? ""),
+          longitude: String(it.longitude ?? ""),
           category: String(it.category || ""),
           url: mapUrl,
           yandexUrl,
           gisUrl,
+          googleUrl,
           source: sourceLabel,
           phone,
+          email: String(it.email ?? ""),
+          contactSource: String(it.contactSource ?? ""),
           telegram: String(it.telegram || ""),
           vk: String(it.vk || ""),
           instagram: String(it.instagram || ""),
@@ -311,46 +386,48 @@ export function AISearchView() {
       return { added: addedForSource, skippedSite, skippedCrm, duplicates }
     }
 
-    for (const src of sources) {
-      const srcLabel = src === "yandex" ? "Яндекс" : "2ГИС"
-      // внешний parser-server закрывает окно платформы через /close — это единственный
-      // способ реально прервать его текущую прокрутку/сбор контактов
-      const closeEndpoint = endpoint.endsWith("/search") ? endpoint.replace(/\/search$/, "/close") : null
+    for (const { id: src, label: srcLabel } of sources) {
+      // Парсер ставит /close в очередь источника за текущим запросом.
       let closing: Promise<void> | undefined
-      const closeSource = () => closing ??= closeEndpoint
-        ? fetch(closeEndpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ source: src }),
-            signal: AbortSignal.timeout(5000),
-          }).then(() => {}, () => {})
-        : Promise.resolve()
+      const closeSource = () => closing ??= fetch(closeEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: src }),
+        signal: AbortSignal.timeout(5000),
+      }).then(() => {}, () => {})
       closeCurrentRef.current = closeSource
 
+      const tasks = queries.flatMap((query) =>
+        (src === "yandex" && districts.length ? districts : [""]).map((district) => ({ query, district }))
+      )
       let collectedForSource = 0
       let failedQueries = 0
       let hitLegacyLimit = false
       let qi = 0
       let offset = 0
-      const batchSize = Math.min(50, Math.max(20, target))
-      let reqLimit = batchSize
-      while (!stoppedRef.current && collectedForSource < target && qi < queries.length) {
-        const q = queries[qi]
-        appendLog(`[${srcLabel}] «${q}», ${cityName}, карточки ${offset + 1}–${offset + reqLimit}…${collect ? " (собираю контакты)" : ""}`)
+      const batchSize = collect ? 5 : 15
+      let legacyLimit: number | undefined
+      while (!stoppedRef.current && collectedForSource < target && qi < tasks.length) {
+        const { query, district } = tasks[qi]
+        const limit = legacyLimit ?? Math.min(batchSize, target - collectedForSource)
+        appendLog(`[${srcLabel}] «${query}», ${[cityName, district].filter(Boolean).join(", ")}, карточки ${offset + 1}–${offset + limit}…${collect ? " (собираю контакты)" : ""}`)
         const controller = new AbortController()
         abortRef.current = controller
         try {
           const r = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ source: src, query: q, city: cityName, slug: citySlug, limit: reqLimit, offset, contacts: collect }),
+            body: JSON.stringify({
+              source: src, query, city: cityName, slug: citySlug, district: district || undefined,
+              limit, offset, contacts: collect, websites: scanWebsites,
+            }),
             signal: controller.signal,
           })
           const data = await r.json().catch(() => ({}))
           if (!r.ok || data?.error) throw new Error(data?.error || `HTTP ${r.status}`)
           if (!Array.isArray(data?.items)) throw new Error("Парсер не вернул список карточек")
           if (stoppedRef.current) break
-          const items = data.items as Array<Partial<ResultItem>>
+          const items = data.items as ParserItem[]
           const remaining = target - collectedForSource
           const { added, skippedSite, skippedCrm, duplicates } = mergeItems(items, src, srcLabel, remaining)
           collectedForSource += added
@@ -360,9 +437,9 @@ export function AISearchView() {
             offset = data.nextOffset
             continue
           }
-          if (data.nextOffset === undefined && offset === 0 && items.length >= reqLimit) {
-            if (reqLimit < 200) {
-              reqLimit = Math.min(200, reqLimit * 2)
+          if (data.nextOffset === undefined && offset === 0 && items.length >= limit) {
+            if (limit < 200) {
+              legacyLimit = Math.min(200, limit * 2)
               continue
             }
             hitLegacyLimit = true
@@ -385,7 +462,7 @@ export function AISearchView() {
         }
         qi += 1
         offset = 0
-        reqLimit = batchSize
+        legacyLimit = undefined
       }
       await closeSource()
       closeCurrentRef.current = null
@@ -455,12 +532,18 @@ export function AISearchView() {
             website: r.website || null,
             yandex_url: r.yandexUrl || null,
             gis_url: r.gisUrl || null,
-            contact: r.phone || null,
+            contact: r.phone || splitv(r.email)[0] || null,
             telegram: r.telegram || null,
             description: r.category || null,
             observations: [
               r.address ? `Адрес: ${r.address}` : "",
               r.rating ? `Рейтинг: ${r.rating}` : "",
+              r.reviewCount ? `Отзывов: ${r.reviewCount}` : "",
+              r.hours ? `Часы работы: ${r.hours}` : "",
+              r.latitude && r.longitude ? `Координаты: ${r.latitude}, ${r.longitude}` : "",
+              r.googleUrl ? googleNote + r.googleUrl : "",
+              r.email ? `Email: ${r.email}` : "",
+              r.contactSource ? `Источник контактов: ${r.contactSource}` : "",
               socials,
             ].filter(Boolean).join("\n") || null,
           },
@@ -492,6 +575,7 @@ export function AISearchView() {
       ["Ниша", (r) => r.niche],
       ["Город", (r) => r.city],
       ["Телефон", (r) => r.phone],
+      ["Email", (r) => r.email],
       ["Telegram", (r) => r.telegram],
       ["VK", (r) => r.vk],
       ["Instagram", (r) => r.instagram],
@@ -499,9 +583,16 @@ export function AISearchView() {
       ["Сайт", (r) => r.website],
       ["Яндекс Карты", (r) => r.yandexUrl],
       ["2ГИС", (r) => r.gisUrl],
+      ["Google Maps", (r) => r.googleUrl],
       ["Другие соцсети", (r) => r.other],
       ["Адрес", (r) => r.address],
       ["Рейтинг", (r) => r.rating],
+      ["Отзывов", (r) => r.reviewCount],
+      ["Источник рейтинга", (r) => SOURCES.find(({ id }) => id === r.ratingSource)?.label ?? ""],
+      ["Часы работы", (r) => r.hours],
+      ["Широта", (r) => r.latitude],
+      ["Долгота", (r) => r.longitude],
+      ["Источник контактов", (r) => r.contactSource],
       ["Категория", (r) => r.category],
       ["Источник", (r) => r.source],
       ["Ссылка", (r) => r.url],
@@ -511,7 +602,7 @@ export function AISearchView() {
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" })
     const a = document.createElement("a")
     a.href = URL.createObjectURL(blob)
-    a.download = `companies_${niche}_${cityName}.csv`
+    a.download = `companies_${results[0].niche}_${results[0].city}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
@@ -524,7 +615,7 @@ export function AISearchView() {
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
         title="Поиск компаний"
-        description="Поиск компаний в Яндекс Картах и 2ГИС через внешний сервер парсера (parser-server.js)"
+        description="Поиск компаний в Яндекс Картах, 2ГИС и Google Maps через локальный парсер"
       />
 
       <div className="space-y-5">
@@ -625,13 +716,33 @@ export function AISearchView() {
               2ГИС
             </label>
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={collectContacts} onCheckedChange={(v) => setCollectContacts(v === true)} disabled={running || noWebsite} />
-              Собирать контакты (телефон, соцсети; медленнее)
+              <Checkbox checked={useGoogle} onCheckedChange={(v) => setUseGoogle(v === true)} disabled={running} />
+              Google Maps
             </label>
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={noWebsite} onCheckedChange={(v) => setNoWebsite(v === true)} disabled={running} />
-              Только без сайта (компании с сайтом пропускать)
+              <Checkbox checked={collectContacts || noWebsite || scanWebsites} onCheckedChange={(v) => setCollectContacts(v === true)} disabled={running || noWebsite || scanWebsites} />
+              Собирать контакты из карточек
             </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={scanWebsites} onCheckedChange={(v) => setScanWebsites(v === true)} disabled={running || noWebsite} />
+              Искать контакты на сайтах
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={noWebsite} onCheckedChange={(v) => setNoWebsite(v === true)} disabled={running || scanWebsites} />
+              Только без сайта в карточке
+            </label>
+            {useYandex && (
+              <div className="grid w-full max-w-xs gap-1.5">
+                <Label htmlFor="search-districts">Районы для Яндекс Карт</Label>
+                <Input
+                  id="search-districts"
+                  value={districtsText}
+                  onChange={(e) => setDistrictsText(e.target.value)}
+                  placeholder="Через запятую, необязательно"
+                  disabled={running}
+                />
+              </div>
+            )}
             <div className="ml-auto w-full max-w-xs grid gap-1.5">
               <Label htmlFor="server">Адрес сервера парсера</Label>
               <Input
@@ -661,7 +772,7 @@ export function AISearchView() {
             </Button>
             {results.length > 0 && (
               <span className="text-sm text-muted-foreground">
-                Найдено: {results.length}, с телефоном: {results.filter((r) => r.phone).length}
+                Найдено: {results.length}, с телефоном: {results.filter((r) => r.phone).length}, с email: {results.filter((r) => r.email).length}
               </span>
             )}
           </div>
@@ -729,7 +840,7 @@ export function AISearchView() {
           <div className="border-b border-border/60 px-5 py-4">
             <h2 className="font-semibold text-navy">Результаты</h2>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Данные извлекаются как в leadfinder (включая контакты с карточек). Компании, которые уже есть в CRM, не показываются — выберите нужные и добавьте в базу.
+              Выберите новые компании, которые хотите добавить в CRM.
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -758,13 +869,16 @@ export function AISearchView() {
                 {results.length ? results.map((r) => {
                   const contactLines = [
                     ...splitv(r.phone).map((p) => ({ type: "text" as const, text: p })),
-                    ...SOCIAL_LABELS.flatMap(([f, label]) =>
-                      splitv(r[f]).map((u) => ({ type: /^https?:/.test(u) ? ("link" as const) : ("text" as const), text: label, href: u }))
-                    ),
+                    ...splitv(r.email).map((email) => ({ type: "text" as const, text: email })),
+                    ...SOCIAL_LABELS.flatMap(([f, label]) => splitv(r[f]).map((u) => {
+                      const href = toHref(u)
+                      return href ? { type: "link" as const, text: label, href } : { type: "text" as const, text: u }
+                    })),
                   ]
                   const mapLinks: Array<[string, string]> = []
                   if (r.yandexUrl) mapLinks.push(["Яндекс Карты", r.yandexUrl])
                   if (r.gisUrl) mapLinks.push(["2ГИС", r.gisUrl])
+                  if (r.googleUrl) mapLinks.push(["Google Maps", r.googleUrl])
                   return (
                     <tr key={r.key} className="border-t border-border/50 align-top">
                       <td className="px-4 py-2.5">
@@ -776,8 +890,8 @@ export function AISearchView() {
                         />
                       </td>
                       <td className="px-4 py-2.5 font-medium text-navy">
-                        {(r.yandexUrl || r.gisUrl || r.url) ? (
-                          <a href={r.yandexUrl || r.gisUrl || r.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                        {mapLinks.length > 0 ? (
+                          <a href={mapLinks[0][1]} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                             {r.name}
                           </a>
                         ) : r.name}
@@ -814,8 +928,14 @@ export function AISearchView() {
                           </div>
                         ) : <span className="text-muted-foreground">нет данных</span>}
                       </td>
-                      <td className="px-4 py-2.5">{r.address || "—"}</td>
-                      <td className="px-4 py-2.5">{r.rating || "—"}</td>
+                      <td className="px-4 py-2.5">
+                        {r.address || "—"}
+                        {r.hours && <div className="text-xs text-muted-foreground">{r.hours}</div>}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {r.rating || "—"}
+                        {r.reviewCount && <div className="text-xs text-muted-foreground">Отзывов: {r.reviewCount}</div>}
+                      </td>
                       <td className="px-4 py-2.5">
                         <div className="flex flex-wrap gap-1">
                           {r.source.split(", ").map((s) => (
