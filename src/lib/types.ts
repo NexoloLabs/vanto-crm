@@ -36,6 +36,13 @@ export interface Company {
   gis_url: string | null
   contact: string | null
   telegram: string | null
+  email: string | null
+  vk: string | null
+  whatsapp: string | null
+  viber: string | null
+  max: string | null
+  instagram: string | null
+  other_socials: string | null
   decision_maker: string | null
   observations: string | null
   proposed_product: string | null

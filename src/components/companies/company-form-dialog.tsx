@@ -17,6 +17,7 @@ import { COMPANY_STATUSES, DEMO_STATUSES, type CompanyStatus, type DemoStatus } 
 import { useSaveCompany } from "@/lib/data/companies"
 import { useLibrary } from "@/lib/data/library"
 import { formatMoney } from "@/lib/format"
+import { ADDITIONAL_CONTACTS } from "@/lib/company-contacts"
 import type { Company } from "@/lib/types"
 
 const schema = z.object({
@@ -28,6 +29,13 @@ const schema = z.object({
   gis_url: z.string().max(1000),
   contact: z.string().max(500),
   telegram: z.string().max(300),
+  email: z.string().max(1000),
+  vk: z.string().max(2000),
+  whatsapp: z.string().max(2000),
+  viber: z.string().max(2000),
+  max: z.string().max(2000),
+  instagram: z.string().max(2000),
+  other_socials: z.string().max(2000),
   decision_maker: z.string().max(300),
   observations: z.string().max(10000),
   description: z.string().max(10000),
@@ -61,6 +69,13 @@ function toForm(c?: Partial<Company> | null): CompanyFormValues {
     gis_url: c?.gis_url ?? "",
     contact: c?.contact ?? "",
     telegram: c?.telegram ?? "",
+    email: c?.email ?? "",
+    vk: c?.vk ?? "",
+    whatsapp: c?.whatsapp ?? "",
+    viber: c?.viber ?? "",
+    max: c?.max ?? "",
+    instagram: c?.instagram ?? "",
+    other_socials: c?.other_socials ?? "",
     decision_maker: c?.decision_maker ?? "",
     observations: c?.observations ?? "",
     description: c?.description ?? "",
@@ -164,6 +179,11 @@ export function CompanyFormDialog({
             <Field label="Telegram" htmlFor="telegram">
               <Input id="telegram" {...register("telegram")} placeholder="@username" />
             </Field>
+            {ADDITIONAL_CONTACTS.map(({ key, label }) => (
+              <Field key={key} label={label} htmlFor={key} error={errors[key]?.message}>
+                <Input id={key} {...register(key)} />
+              </Field>
+            ))}
             <Field label="Кто принимает решение" htmlFor="decision_maker" className="sm:col-span-2">
               <Input id="decision_maker" {...register("decision_maker")} placeholder="Имя, должность" />
             </Field>

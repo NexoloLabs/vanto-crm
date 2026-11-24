@@ -29,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { COMPANY_STATUSES, type CompanyStatus } from "@/lib/constants"
 import type { Company } from "@/lib/types"
+import { ADDITIONAL_CONTACTS } from "@/lib/company-contacts"
 
 export interface RowActionHandlers {
   onEdit: (c: Company) => void
@@ -44,6 +45,7 @@ export function contactsText(c: Company) {
     c.decision_maker && `ЛПР: ${c.decision_maker}`,
     c.contact && `Контакт: ${c.contact}`,
     c.telegram && `Telegram: ${c.telegram}`,
+    ...ADDITIONAL_CONTACTS.map(({ key, label }) => c[key] && `${label}: ${c[key]}`),
     c.website && `Сайт: ${c.website}`,
     c.yandex_url && `Яндекс Карты: ${c.yandex_url}`,
     c.gis_url && `2ГИС: ${c.gis_url}`,

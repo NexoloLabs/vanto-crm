@@ -1,5 +1,6 @@
 import { COMPANY_STATUSES, DEMO_STATUSES, PAID_STATUSES, labelOf } from "./constants"
 import type { Company } from "./types"
+import { ADDITIONAL_CONTACTS } from "./company-contacts"
 
 export type FieldType = "text" | "longtext" | "date" | "money" | "status" | "demo" | "paid" | "number"
 
@@ -20,8 +21,12 @@ export const COMPANY_FIELDS: CompanyField[] = [
   { key: "niche", label: "Ниша", type: "text", importable: true, aliases: ["ниша", "сфера", "niche", "категория", "отрасль"] },
   { key: "city", label: "Город", type: "text", importable: true, aliases: ["город", "city", "населенный пункт", "населённый пункт"] },
   { key: "website", label: "Сайт или карточка", type: "text", importable: true, aliases: ["сайт", "сайт или карточка на карте", "карточка", "website", "url", "ссылка"] },
-  { key: "contact", label: "Контакт", type: "text", importable: true, aliases: ["контакт", "телефон", "contact", "phone", "email", "почта"] },
+  { key: "contact", label: "Контакт", type: "text", importable: true, aliases: ["контакт", "телефон", "contact", "phone"] },
   { key: "telegram", label: "Telegram", type: "text", importable: true, aliases: ["telegram", "телеграм", "тг", "tg"] },
+  ...ADDITIONAL_CONTACTS.map(({ key, label }): CompanyField => ({
+    key, label, type: "text", importable: true,
+    aliases: key === "email" ? ["email", "e-mail", "почта"] : [label.toLowerCase(), key],
+  })),
   { key: "decision_maker", label: "Кто принимает решение", type: "text", importable: true, aliases: ["кто принимает решение", "лпр", "decision maker", "руководитель", "контактное лицо"] },
   { key: "observations", label: "Что заметил", type: "longtext", importable: true, aliases: ["что заметил", "наблюдения", "заметки", "observations", "проблемы"] },
   { key: "proposed_product", label: "Какой продукт предложить", type: "text", importable: true, aliases: ["какой продукт предложить", "продукт", "предложение", "что предлагаю", "product"] },

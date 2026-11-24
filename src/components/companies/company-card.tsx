@@ -41,6 +41,7 @@ import { useAddNote, useAnalyses, useHistory, useLibrary } from "@/lib/data/libr
 import { useTasks, useToggleTask } from "@/lib/data/tasks"
 import { contactHref, formatDate, formatDateTime, formatMoney, formatRelative, telegramHref, toHref, todayISO } from "@/lib/format"
 import type { Analysis, Company, Payment, Task } from "@/lib/types"
+import { ADDITIONAL_CONTACTS, companyContactHref, splitContacts } from "@/lib/company-contacts"
 import { cn } from "@/lib/utils"
 import { CompanyRowActions, copyContacts } from "./row-actions"
 import { useCompanyActions } from "./use-company-actions"
@@ -279,6 +280,19 @@ function Contacts({ company: c }: { company: Company }) {
         <Row label="Telegram">
           <LinkValue value={c.telegram} href={telegramHref(c.telegram)} />
         </Row>
+        {ADDITIONAL_CONTACTS.map(({ key, label }) => {
+          const values = splitContacts(c[key])
+          if (!values.length) return null
+          return (
+            <Row key={key} label={label}>
+              <div className="space-y-1">
+                {values.map((value, index) => (
+                  <div key={index}><LinkValue value={value} href={companyContactHref(key, value)} /></div>
+                ))}
+              </div>
+            </Row>
+          )
+        })}
       </dl>
     </Card>
   )

@@ -1,5 +1,6 @@
 import { AWAITING_STATUSES, IN_WORK_STATUSES, type CompanyStatus } from "@/lib/constants"
 import type { Company } from "@/lib/types"
+import { ADDITIONAL_CONTACTS } from "@/lib/company-contacts"
 
 export interface CompanyFilters {
   q: string
@@ -124,6 +125,7 @@ export function applyFilters(list: Company[], f: CompanyFilters) {
         c.website,
         c.contact,
         c.telegram,
+        ...ADDITIONAL_CONTACTS.map(({ key }) => c[key]),
         c.decision_maker,
         c.observations,
         c.proposed_product,

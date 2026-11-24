@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useSaveSearchNiche, useSearchNiches } from "@/lib/data/ai-search-niches"
 import { useCompanies, useSaveCompany } from "@/lib/data/companies"
+import { companyContactHref } from "@/lib/company-contacts"
 import { toHref } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -31,7 +32,7 @@ const SOURCES = [
   { id: "google", label: "Google Maps" },
 ] as const
 type Source = (typeof SOURCES)[number]["id"]
-const CONTACT_FIELDS = ["phone", "email", "telegram", "vk", "instagram", "whatsapp", "website", "other", "contactSource"] as const
+const CONTACT_FIELDS = ["phone", "email", "telegram", "vk", "instagram", "whatsapp", "viber", "max", "website", "other", "contactSource"] as const
 const DETAIL_FIELDS = ["address", "category", "hours", "latitude", "longitude", "url"] as const
 type ContactField = (typeof CONTACT_FIELDS)[number]
 
@@ -60,6 +61,8 @@ type ResultItem = {
   vk: string
   instagram: string
   whatsapp: string
+  viber: string
+  max: string
   website: string
   other: string
 }
@@ -70,6 +73,8 @@ type ParserItem = Partial<
 >
 
 type LogEntry = { text: string; err?: boolean }
+type SourceProgress = { id: Source; label: string; found: number; target: number }
+type SearchRun = { controller: AbortController; close?: () => Promise<void> }
 
 function normalizeKey(name?: string, address?: string) {
   return `${name || ""}|${address || ""}`.toLowerCase().replace(/\s+/g, " ").trim()
@@ -132,12 +137,16 @@ const cleanWebsite = (value?: string) => splitv(value).flatMap((url) => {
   const href = toHref(url)
   return href && !isMaxProfile(href) ? [href] : []
 }).join("; ")
+const isViberProfile = (url: string) => /^(?:viber:\/\/|https?:\/\/(?:[\w.-]+\.)?viber\.com(?:[/:?#]|$))/i.test(url)
+const gisRatingInAddress = /^([0-4][.,]\d{1,2}|5[.,]0{1,2})(?:\s*[·•(]?\s*\d+\s*(?:оцен\S*|отзыв\S*)\)?)?$/
 
 const SOCIAL_LABELS: Array<[ContactField, string]> = [
   ["telegram", "Telegram"],
   ["vk", "VK"],
   ["instagram", "Instagram"],
   ["whatsapp", "WhatsApp"],
+  ["viber", "Viber"],
+  ["max", "MAX"],
   ["website", "Сайт"],
   ["other", "Соцсеть"],
   ["contactSource", "Источник контакта"],
@@ -164,18 +173,18 @@ export function AISearchView() {
   const [server, setServer] = useState("http://localhost:3000/search")
   const [running, setRunning] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [progress, setProgress] = useState(0)
+  const [progress, setProgress] = useState<SourceProgress[]>([])
   const [log, setLog] = useState<LogEntry[]>([])
   const [results, setResults] = useState<ResultItem[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const stoppedRef = useRef(false)
-  const abortRef = useRef<AbortController | null>(null)
-  const closeCurrentRef = useRef<(() => Promise<void>) | null>(null)
+  const activeRun = useRef<SearchRun | null>(null)
+  const pendingClose = useRef<Promise<void> | null>(null)
 
   useEffect(() => () => {
-    stoppedRef.current = true
-    abortRef.current?.abort()
-    void closeCurrentRef.current?.()
+    const run = activeRun.current
+    activeRun.current = null
+    run?.controller.abort()
+    void run?.close?.()
   }, [])
 
   const crmKeys = useMemo(() => {
@@ -245,6 +254,7 @@ export function AISearchView() {
   }
 
   const runSearch = async () => {
+    if (activeRun.current) return
     const enabled = { yandex: useYandex, "2gis": use2gis, google: useGoogle }
     const sources = SOURCES.filter(({ id }) => enabled[id])
     if (!sources.length) {
@@ -274,18 +284,19 @@ export function AISearchView() {
     const districts = [...new Set(districtsText.split(/[,\n]/).map((d) => d.trim()).filter(Boolean))]
     const closeEndpoint = endpoint.replace(/\/search$/, "/close")
 
-    stoppedRef.current = false
+    const run: SearchRun = { controller: new AbortController() }
+    const { signal } = run.controller
+    activeRun.current = run
     setResults([])
     setSelected(new Set())
     setLog([])
-    setProgress(0)
+    setProgress(sources.map((source) => ({ ...source, found: 0, target })))
     setRunning(true)
-    abortRef.current = null
-    closeCurrentRef.current = null
+    if (pendingClose.current) await pendingClose.current
+    if (signal.aborted) return
 
     const index = new Map<string, ResultItem>()
     const list: ResultItem[] = []
-    let sourcesDone = 0
     let hasShortfall = false
 
     const isInCrm = (name: string, phone: string, url: string, src: Source) => {
@@ -304,9 +315,19 @@ export function AISearchView() {
       let skippedSite = 0
       let skippedCrm = 0
       let duplicates = 0
-      for (const it of items) {
-        const name = it?.name?.trim()
+      for (const raw of items) {
+        const name = raw?.name?.trim()
         if (!name) continue
+        const otherLinks = splitv(raw.other)
+        const misplacedRating = src === "2gis" ? raw.address?.trim().match(gisRatingInAddress)?.[1] : undefined
+        const it = {
+          ...raw,
+          address: misplacedRating ? "" : raw.address,
+          rating: raw.rating || misplacedRating,
+          viber: union(raw.viber, otherLinks.filter(isViberProfile).join("; ")),
+          max: union(raw.max, [...splitv(raw.website), ...otherLinks].filter(isMaxProfile).join("; ")),
+          other: otherLinks.filter((url) => !isViberProfile(url) && !isMaxProfile(url)).join("; "),
+        }
         const website = cleanWebsite(it.website)
         if (noWebsite && splitv(website).length) {
           skippedSite += 1
@@ -375,6 +396,8 @@ export function AISearchView() {
           vk: String(it.vk || ""),
           instagram: String(it.instagram || ""),
           whatsapp: String(it.whatsapp || ""),
+          viber: it.viber,
+          max: it.max,
           website,
           other: String(it.other || ""),
         }
@@ -387,15 +410,21 @@ export function AISearchView() {
     }
 
     for (const { id: src, label: srcLabel } of sources) {
-      // Парсер ставит /close в очередь источника за текущим запросом.
       let closing: Promise<void> | undefined
-      const closeSource = () => closing ??= fetch(closeEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: src }),
-        signal: AbortSignal.timeout(5000),
-      }).then(() => {}, () => {})
-      closeCurrentRef.current = closeSource
+      const closeSource = () => {
+        if (closing) return closing
+        closing = fetch(closeEndpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: src }),
+          signal: AbortSignal.timeout(5000),
+        }).then(() => {}, () => {}).finally(() => {
+          if (pendingClose.current === closing) pendingClose.current = null
+        })
+        pendingClose.current = closing
+        return closing
+      }
+      run.close = closeSource
 
       const tasks = queries.flatMap((query) =>
         (src === "yandex" && districts.length ? districts : [""]).map((district) => ({ query, district }))
@@ -407,12 +436,10 @@ export function AISearchView() {
       let offset = 0
       const batchSize = collect ? 5 : 15
       let legacyLimit: number | undefined
-      while (!stoppedRef.current && collectedForSource < target && qi < tasks.length) {
+      while (!signal.aborted && collectedForSource < target && qi < tasks.length) {
         const { query, district } = tasks[qi]
         const limit = legacyLimit ?? Math.min(batchSize, target - collectedForSource)
         appendLog(`[${srcLabel}] «${query}», ${[cityName, district].filter(Boolean).join(", ")}, карточки ${offset + 1}–${offset + limit}…${collect ? " (собираю контакты)" : ""}`)
-        const controller = new AbortController()
-        abortRef.current = controller
         try {
           const r = await fetch(endpoint, {
             method: "POST",
@@ -421,16 +448,23 @@ export function AISearchView() {
               source: src, query, city: cityName, slug: citySlug, district: district || undefined,
               limit, offset, contacts: collect, websites: scanWebsites,
             }),
-            signal: controller.signal,
+            signal,
           })
           const data = await r.json().catch(() => ({}))
+          if (signal.aborted) return
+          if (data?.code === "SOURCE_BLOCKED" && typeof data.error === "string") {
+            failedQueries += 1
+            appendLog(`  ошибка: ${data.error}`, true)
+            break
+          }
           if (!r.ok || data?.error) throw new Error(data?.error || `HTTP ${r.status}`)
           if (!Array.isArray(data?.items)) throw new Error("Парсер не вернул список карточек")
-          if (stoppedRef.current) break
           const items = data.items as ParserItem[]
           const remaining = target - collectedForSource
           const { added, skippedSite, skippedCrm, duplicates } = mergeItems(items, src, srcLabel, remaining)
           collectedForSource += added
+          const found = collectedForSource
+          setProgress((current) => current.map((source) => source.id === src ? { ...source, found } : source))
           appendLog(`  получено ${items.length}, добавлено ${added}, в CRM ${skippedCrm}, повторы ${duplicates}${noWebsite ? `, с сайтом ${skippedSite}` : ""} (итого ${collectedForSource}/${target})`)
           if (collectedForSource >= target) break
           if (Number.isSafeInteger(data.nextOffset) && data.nextOffset === offset + items.length && data.nextOffset > offset) {
@@ -447,46 +481,42 @@ export function AISearchView() {
             throw new Error("Парсер вернул неверное смещение следующей порции")
           }
         } catch (e) {
-          if (stoppedRef.current) {
-            appendLog("  запрос прерван")
-          } else {
-            failedQueries += 1
-            const msg = e instanceof Error ? e.message : "Неизвестная ошибка"
-            const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
-              ? `не удалось подключиться к ${endpoint} (проверьте, что сервер запущен и доступен)`
-              : msg
-            appendLog(`  ошибка: ${friendly}`, true)
-          }
-        } finally {
-          if (abortRef.current === controller) abortRef.current = null
+          if (signal.aborted) return
+          failedQueries += 1
+          const msg = e instanceof Error ? e.message : "Неизвестная ошибка"
+          const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
+            ? `не удалось подключиться к ${endpoint} (проверьте, что сервер запущен и доступен)`
+            : msg
+          appendLog(`  ошибка: ${friendly}`, true)
         }
         qi += 1
         offset = 0
         legacyLimit = undefined
       }
       await closeSource()
-      closeCurrentRef.current = null
-      sourcesDone += 1
-      setProgress(Math.round((sourcesDone / sources.length) * 100))
-      const shortfall = collectedForSource < target && !stoppedRef.current
+      if (signal.aborted) return
+      run.close = undefined
+      const shortfall = collectedForSource < target
       hasShortfall ||= shortfall
       const reason = failedQueries
         ? `запросы с ошибками: ${failedQueries}`
         : hitLegacyLimit ? "достигнут лимит версии парсера" : "доступные карточки по запросам закончились"
       appendLog(`[${srcLabel}] собрано: ${collectedForSource}/${target}${shortfall ? ` (${reason})` : ""}`, shortfall)
-      if (stoppedRef.current) break
     }
 
-    appendLog(stoppedRef.current ? "Остановлено." : hasShortfall ? "Поиск завершён с недобором." : "Готово.")
-    abortRef.current = null
-    closeCurrentRef.current = null
+    appendLog(hasShortfall ? "Поиск завершён с недобором." : "Готово.")
+    activeRun.current = null
     setRunning(false)
   }
 
   const stop = () => {
-    stoppedRef.current = true
-    abortRef.current?.abort()
-    void closeCurrentRef.current?.()
+    const run = activeRun.current
+    if (!run) return
+    activeRun.current = null
+    run.controller.abort()
+    void run.close?.()
+    appendLog("Поиск остановлен.")
+    setRunning(false)
   }
 
   const toggleSelect = (key: string, checked: boolean) => {
@@ -518,12 +548,6 @@ export function AISearchView() {
     const addedKeys = new Set<string>()
     for (const r of toAdd) {
       try {
-        const socials = [
-          r.vk ? `VK: ${r.vk}` : "",
-          r.instagram ? `Instagram: ${r.instagram}` : "",
-          r.whatsapp ? `WhatsApp: ${r.whatsapp}` : "",
-          r.other ? `Другое: ${r.other}` : "",
-        ].filter(Boolean).join("\n")
         await saveCompany.mutateAsync({
           values: {
             name: r.name,
@@ -534,6 +558,13 @@ export function AISearchView() {
             gis_url: r.gisUrl || null,
             contact: r.phone || splitv(r.email)[0] || null,
             telegram: r.telegram || null,
+            email: r.email || null,
+            vk: r.vk || null,
+            instagram: r.instagram || null,
+            whatsapp: r.whatsapp || null,
+            viber: r.viber || null,
+            max: r.max || null,
+            other_socials: r.other || null,
             description: r.category || null,
             observations: [
               r.address ? `Адрес: ${r.address}` : "",
@@ -542,9 +573,7 @@ export function AISearchView() {
               r.hours ? `Часы работы: ${r.hours}` : "",
               r.latitude && r.longitude ? `Координаты: ${r.latitude}, ${r.longitude}` : "",
               r.googleUrl ? googleNote + r.googleUrl : "",
-              r.email ? `Email: ${r.email}` : "",
               r.contactSource ? `Источник контактов: ${r.contactSource}` : "",
-              socials,
             ].filter(Boolean).join("\n") || null,
           },
         })
@@ -580,6 +609,8 @@ export function AISearchView() {
       ["VK", (r) => r.vk],
       ["Instagram", (r) => r.instagram],
       ["WhatsApp", (r) => r.whatsapp],
+      ["Viber", (r) => r.viber],
+      ["MAX", (r) => r.max],
       ["Сайт", (r) => r.website],
       ["Яндекс Карты", (r) => r.yandexUrl],
       ["2ГИС", (r) => r.gisUrl],
@@ -816,12 +847,24 @@ export function AISearchView() {
           </Dialog>
 
           <div className="mt-4">
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full bg-primary transition-[width] duration-200"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
+            {progress.map(({ id, label, found, target }) => (
+              <div key={id} className="mb-2 grid gap-1">
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>{label}</span>
+                  <span>{found} / {target}</span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label={label}
+                  aria-valuenow={found}
+                  aria-valuemin={0}
+                  aria-valuemax={target}
+                  className="h-1.5 overflow-hidden rounded-full bg-muted"
+                >
+                  <div className="h-full bg-primary transition-[width] duration-200" style={{ width: `${found / target * 100}%` }} />
+                </div>
+              </div>
+            ))}
             <div className="mt-2 max-h-32 overflow-auto rounded-md border border-border/60 bg-muted/20 p-2 text-xs text-muted-foreground">
               {log.length ? (
                 <pre className="whitespace-pre-wrap font-sans">
@@ -871,7 +914,7 @@ export function AISearchView() {
                     ...splitv(r.phone).map((p) => ({ type: "text" as const, text: p })),
                     ...splitv(r.email).map((email) => ({ type: "text" as const, text: email })),
                     ...SOCIAL_LABELS.flatMap(([f, label]) => splitv(r[f]).map((u) => {
-                      const href = toHref(u)
+                      const href = f === "viber" ? companyContactHref("viber", u) : toHref(u)
                       return href ? { type: "link" as const, text: label, href } : { type: "text" as const, text: u }
                     })),
                   ]

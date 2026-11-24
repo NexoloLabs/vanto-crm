@@ -6,6 +6,7 @@ import { ExternalLink } from "lucide-react"
 import { PaidBadge, ScoreBadge, StatusBadge } from "@/components/common/badges"
 import { DEMO_STATUSES, labelOf } from "@/lib/constants"
 import { formatDate, formatMoney, telegramHref, toHref } from "@/lib/format"
+import { ADDITIONAL_CONTACTS, companyContactHref, splitContacts } from "@/lib/company-contacts"
 import type { Company } from "@/lib/types"
 
 export interface CompanyColumn {
@@ -30,6 +31,47 @@ function Clamp({ text }: { text: string | null }) {
 
 function Plain({ text }: { text: string | null | undefined }) {
   return text ? <span className="truncate">{text}</span> : <span className="text-muted-foreground">—</span>
+}
+
+function mapSource(href: string) {
+  try {
+    const { hostname, pathname } = new URL(href)
+    if (/^(?:www\.)?yandex\.(?:ru|com|by|kz)$/.test(hostname) && /^\/maps(?:\/|$)/.test(pathname)) return "yandex"
+    if (/^(?:[\w-]+\.)?2gis\.(?:ru|com|kz|uz|kg|ae)$/.test(hostname)) return "gis"
+    if (/^(?:www\.)?google\.(?:com|ru)$/.test(hostname) && /^\/maps(?:\/|$)/.test(pathname)) return "google"
+    if (/^maps\.google\.(?:com|ru)$/.test(hostname) || hostname === "maps.app.goo.gl" || (hostname === "goo.gl" && pathname.startsWith("/maps/"))) return "google"
+  } catch {
+    return
+  }
+}
+
+function CompanyMaps({ company }: { company: Company }) {
+  const legacyLinks = (company.website ?? "").split(";").map(toHref).filter((href) => href !== null)
+  const googleLink = company.observations?.match(/^Google Maps:[ \t]*(\S+)/m)?.[1]
+  const links = [
+    { label: "Яндекс", name: "Яндекс Карты", href: toHref(company.yandex_url) ?? legacyLinks.find((href) => mapSource(href) === "yandex") },
+    { label: "2ГИС", name: "2ГИС", href: toHref(company.gis_url) ?? legacyLinks.find((href) => mapSource(href) === "gis") },
+    { label: "Google", name: "Google Maps", href: toHref(googleLink) ?? legacyLinks.find((href) => mapSource(href) === "google") },
+  ].filter((link) => link.href)
+
+  if (!links.length) return <Plain text={null} />
+
+  return (
+    <div className="flex flex-wrap gap-1">
+      {links.map(({ label, name, href }) => (
+        <a
+          key={name}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${company.name} — ${name}`}
+          className="rounded border border-border bg-card px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-accent hover:underline"
+        >
+          {label}
+        </a>
+      ))}
+    </div>
+  )
 }
 
 const demoClass: Record<string, string> = {
@@ -60,6 +102,7 @@ export const COMPANY_COLUMNS: CompanyColumn[] = [
   },
   { id: "niche", label: "Ниша", width: 150, sort: (c) => lower(c.niche), defaultVisible: true, render: (c) => <Plain text={c.niche} /> },
   { id: "city", label: "Город", width: 120, sort: (c) => lower(c.city), defaultVisible: true, render: (c) => <Plain text={c.city} /> },
+  { id: "maps", label: "Карты", width: 190, minWidth: 85, defaultVisible: false, render: (c) => <CompanyMaps company={c} /> },
   {
     id: "website",
     label: "Сайт / карточка",
@@ -98,6 +141,29 @@ export const COMPANY_COLUMNS: CompanyColumn[] = [
       )
     },
   },
+  ...ADDITIONAL_CONTACTS.map(({ key, label }): CompanyColumn => ({
+    id: key,
+    label,
+    width: 165,
+    defaultVisible: false,
+    sort: (c) => lower(c[key]),
+    render: (c) => {
+      const values = splitContacts(c[key])
+      if (!values.length) return <Plain text={null} />
+      return (
+        <div className="grid min-w-0 gap-0.5">
+          {values.map((value, index) => {
+            const href = companyContactHref(key, value)
+            return href ? (
+              <a key={index} href={href} target="_blank" rel="noreferrer" title={value} className="truncate text-primary hover:underline">
+                {value}
+              </a>
+            ) : <span key={index} className="truncate" title={value}>{value}</span>
+          })}
+        </div>
+      )
+    },
+  })),
   { id: "decision_maker", label: "Кто принимает решение", width: 170, sort: (c) => lower(c.decision_maker), defaultVisible: false, render: (c) => <Plain text={c.decision_maker} /> },
   { id: "observations", label: "Что заметил", width: 240, sort: (c) => lower(c.observations), defaultVisible: false, render: (c) => <Clamp text={c.observations} /> },
   { id: "proposed_product", label: "Продукт", width: 180, sort: (c) => lower(c.proposed_product), defaultVisible: true, render: (c) => <Plain text={c.proposed_product} /> },
