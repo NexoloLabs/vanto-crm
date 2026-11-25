@@ -209,7 +209,10 @@ export function CompaniesTable({
                   data-selected={isSel}
                   className="group/row cursor-pointer"
                   onClick={(e) => {
-                    if ((e.target as HTMLElement).closest("a,button,[role=checkbox],[data-no-row]")) return
+                    const target = e.target
+                    // Меню находится в портале, но React передаёт его клики строке.
+                    if (!(target instanceof Element) || !e.currentTarget.contains(target)) return
+                    if (target.closest("a,button,[role=checkbox],[data-no-row]")) return
                     router.push(href)
                   }}
                 >
