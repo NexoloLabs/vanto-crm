@@ -262,6 +262,28 @@ function MainInfo({ company: c }: { company: Company }) {
 }
 
 function Contacts({ company: c }: { company: Company }) {
+  const channels = [
+    { label: "Контакт", values: splitContacts(c.contact), resolve: (value: string) => toHref(value) ?? contactHref(value) },
+    { label: "Telegram", values: splitContacts(c.telegram), resolve: telegramHref },
+    ...ADDITIONAL_CONTACTS.map(({ key, label }) => ({
+      label,
+      values: splitContacts(c[key]),
+      resolve: (value: string) => companyContactHref(key, value),
+    })),
+  ]
+  const contacts = new Map<string, { label: string; value: string; href: string | null }>()
+  for (const { label, values, resolve } of channels) {
+    const uniqueValues = [...new Set(values)]
+    uniqueValues.forEach((value, index) => {
+      const href = resolve(value)
+      const key = href ?? `${label}:${value}`
+      if (contacts.has(key)) return
+      const service = href?.startsWith("mailto:") ? "Email" : label
+      const buttonLabel = href?.startsWith("tel:") ? value : uniqueValues.length > 1 ? `${service} ${index + 1}` : service
+      contacts.set(key, { label: buttonLabel, value, href })
+    })
+  }
+
   return (
     <Card
       title="Контакты"
@@ -272,28 +294,30 @@ function Contacts({ company: c }: { company: Company }) {
         </Button>
       }
     >
-      <dl>
-        <Row label="ЛПР">{c.decision_maker}</Row>
-        <Row label="Контакт">
-          <LinkValue value={c.contact} href={contactHref(c.contact)} />
-        </Row>
-        <Row label="Telegram">
-          <LinkValue value={c.telegram} href={telegramHref(c.telegram)} />
-        </Row>
-        {ADDITIONAL_CONTACTS.map(({ key, label }) => {
-          const values = splitContacts(c[key])
-          if (!values.length) return null
-          return (
-            <Row key={key} label={label}>
-              <div className="space-y-1">
-                {values.map((value, index) => (
-                  <div key={index}><LinkValue value={value} href={companyContactHref(key, value)} /></div>
-                ))}
-              </div>
-            </Row>
-          )
-        })}
-      </dl>
+      {c.decision_maker && <dl><Row label="ЛПР">{c.decision_maker}</Row></dl>}
+      {contacts.size > 0 ? (
+        <div className="mt-1 flex flex-wrap gap-2">
+          {[...contacts].map(([key, { label, value, href }]) =>
+            href ? (
+              <a
+                key={key}
+                href={href}
+                target={/^https?:\/\//i.test(href) ? "_blank" : undefined}
+                rel="noreferrer"
+                title={value}
+                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-sm text-primary hover:bg-accent"
+              >
+                <span className="truncate">{label}</span>
+                <ExternalLink className="size-3 shrink-0" aria-hidden />
+              </a>
+            ) : (
+              <span key={key} className="max-w-full text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                {label}: {value}
+              </span>
+            )
+          )}
+        </div>
+      ) : <p className="text-sm text-muted-foreground">Контакты не указаны</p>}
     </Card>
   )
 }
