@@ -20,7 +20,24 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## Learn More
+## Исходящая почта CRM
+
+Администратор может отправлять HTML-письма из раздела «Шаблоны сообщений». Укажите настройки в `.env.local` для локального запуска или в секретах окружения на хостинге CRM. Пример для Яндекс Почты:
+
+```dotenv
+SMTP_HOST=smtp.yandex.ru
+SMTP_PORT=465
+SMTP_TLS_MODE=tls
+SMTP_USER=you@yandex.ru
+SMTP_PASSWORD=your-app-password
+SMTP_FROM_NAME="Ваше имя"
+```
+
+Для Gmail используйте `smtp.gmail.com`, порт `587` и режим `starttls`. Для Почты Mail используйте `smtp.mail.ru`, порт `465` и режим `tls`. Создайте пароль приложения у почтового сервиса и перезапустите CRM после изменения окружения. `SMTP_FROM_NAME` можно опустить. По умолчанию письма уходят с адреса `SMTP_USER`. Если SMTP-провайдер разрешает отправку с другого адреса, задайте `SMTP_FROM_EMAIL`.
+
+Откройте «Шаблоны сообщений → Написать письмо». В HTML оставьте один маркер `{{message}}` между тегами, например `<td>{{message}}</td>`. Добавьте до 20 адресатов через запятую или с новой строки. При общей отправке адреса получателей скрыты.
+
+## Next.js resources
 
 To learn more about Next.js, take a look at the following resources:
 

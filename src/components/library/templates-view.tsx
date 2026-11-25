@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
-import { Check, Copy, Loader2, MessageSquareText, Pencil, Plus, Search, Send, Sparkles, Star, Trash2, Wand2 } from "lucide-react"
+import { Check, Copy, Loader2, MessageSquareText, Pencil, Plus, Search, Send, Star, Trash2, Wand2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -24,6 +24,7 @@ import { companyVars, fillTemplate, missingVariables } from "@/lib/template-vars
 import type { Company, MessageTemplate } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { CategoryFilter, countByCategory } from "./category-filter"
+import { EmailComposerButton } from "./email-composer"
 import { LibraryItemDialog } from "./library-item-dialog"
 
 export function TemplatesView() {
@@ -61,11 +62,14 @@ export function TemplatesView() {
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
         title="Шаблоны сообщений"
-        description="Выберите шаблон и компанию — данные подставятся автоматически. CRM ничего не отправляет сама."
+        description="Выберите шаблон и компанию, чтобы подставить данные в сообщение."
         actions={
-          <Button className="h-10 rounded-xl" onClick={() => setForm({ open: true, item: null })}>
-            <Plus /> Новый шаблон
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <EmailComposerButton />
+            <Button className="h-10 rounded-xl" onClick={() => setForm({ open: true, item: null })}>
+              <Plus /> Новый шаблон
+            </Button>
+          </div>
         }
       />
 
@@ -290,14 +294,12 @@ function TemplateWorkspace({
           <Button onClick={copy}>
             <Copy /> Копировать
           </Button>
+          <EmailComposerButton recipient={company?.email ?? ""} subject={template.title} message={message} />
           <Button variant="outline" className="bg-card" onClick={personalize} disabled={generate.isPending || notConfigured}>
             {generate.isPending ? <Loader2 className="animate-spin" /> : <Wand2 />} Персонализировать с AI
           </Button>
           {company && <SentActions company={company} category={template.category} />}
         </div>
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Sparkles className="size-3.5" /> Сообщения не отправляются автоматически — скопируйте текст и отправьте сами.
-        </p>
       </section>
     </div>
   )
