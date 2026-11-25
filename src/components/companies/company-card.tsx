@@ -283,6 +283,7 @@ function Contacts({ company: c }: { company: Company }) {
       contacts.set(key, { label: buttonLabel, value, href })
     })
   }
+  const contactButtonClass = "inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-sm text-primary hover:bg-accent"
 
   return (
     <Card
@@ -298,14 +299,33 @@ function Contacts({ company: c }: { company: Company }) {
       {contacts.size > 0 ? (
         <div className="mt-1 flex flex-wrap gap-2">
           {[...contacts].map(([key, { label, value, href }]) =>
-            href ? (
+            href?.startsWith("tel:") ? (
+              <button
+                key={key}
+                type="button"
+                aria-label={`Скопировать номер ${value}`}
+                title="Скопировать номер"
+                className={contactButtonClass}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(value)
+                    toast.success("Номер скопирован")
+                  } catch {
+                    toast.error("Не удалось скопировать номер")
+                  }
+                }}
+              >
+                <span className="truncate">{label}</span>
+                <Copy className="size-3 shrink-0" aria-hidden />
+              </button>
+            ) : href ? (
               <a
                 key={key}
                 href={href}
                 target={/^https?:\/\//i.test(href) ? "_blank" : undefined}
                 rel="noreferrer"
                 title={value}
-                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-sm text-primary hover:bg-accent"
+                className={contactButtonClass}
               >
                 <span className="truncate">{label}</span>
                 <ExternalLink className="size-3 shrink-0" aria-hidden />
