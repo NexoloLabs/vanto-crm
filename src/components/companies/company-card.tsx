@@ -42,6 +42,7 @@ import { useTasks, useToggleTask } from "@/lib/data/tasks"
 import { contactHref, formatDate, formatDateTime, formatMoney, formatRelative, telegramHref, toHref, todayISO } from "@/lib/format"
 import type { Analysis, Company, Payment, Task } from "@/lib/types"
 import { ADDITIONAL_CONTACTS, companyContactHref, splitContacts } from "@/lib/company-contacts"
+import { companyMapLinks } from "@/lib/company-maps"
 import { cn } from "@/lib/utils"
 import { CompanyRowActions, copyContacts } from "./row-actions"
 import { useCompanyActions } from "./use-company-actions"
@@ -223,6 +224,8 @@ function CardHeader({ company, handlers, listHref }: { company: Company; handler
 }
 
 function MainInfo({ company: c }: { company: Company }) {
+  const mapLinks = companyMapLinks(c)
+
   return (
     <Card title="Основная информация" icon={Building2}>
       <dl className="grid gap-x-8 md:grid-cols-2">
@@ -233,18 +236,13 @@ function MainInfo({ company: c }: { company: Company }) {
           <LinkValue value={c.website} href={toHref(c.website)} />
         </Row>
         <Row label="Карты">
-          {(c.yandex_url || c.gis_url) ? (
+          {mapLinks.length ? (
             <div className="flex flex-wrap gap-2">
-              {c.yandex_url && (
-                <a href={toHref(c.yandex_url) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-sm text-primary hover:bg-accent">
-                  Яндекс Карты <ExternalLink className="size-3" />
+              {mapLinks.map(({ name, href }) => (
+                <a key={name} href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-sm text-primary hover:bg-accent">
+                  {name} <ExternalLink className="size-3" />
                 </a>
-              )}
-              {c.gis_url && (
-                <a href={toHref(c.gis_url) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-sm text-primary hover:bg-accent">
-                  2ГИС <ExternalLink className="size-3" />
-                </a>
-              )}
+              ))}
             </div>
           ) : <span className="text-muted-foreground">—</span>}
         </Row>

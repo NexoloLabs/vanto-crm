@@ -7,6 +7,7 @@ import { PaidBadge, ScoreBadge, StatusBadge } from "@/components/common/badges"
 import { DEMO_STATUSES, labelOf } from "@/lib/constants"
 import { formatDate, formatMoney, telegramHref, toHref } from "@/lib/format"
 import { ADDITIONAL_CONTACTS, companyContactHref, splitContacts } from "@/lib/company-contacts"
+import { companyMapLinks } from "@/lib/company-maps"
 import type { Company } from "@/lib/types"
 
 export interface CompanyColumn {
@@ -33,26 +34,8 @@ function Plain({ text }: { text: string | null | undefined }) {
   return text ? <span className="truncate">{text}</span> : <span className="text-muted-foreground">—</span>
 }
 
-function mapSource(href: string) {
-  try {
-    const { hostname, pathname } = new URL(href)
-    if (/^(?:www\.)?yandex\.(?:ru|com|by|kz)$/.test(hostname) && /^\/maps(?:\/|$)/.test(pathname)) return "yandex"
-    if (/^(?:[\w-]+\.)?2gis\.(?:ru|com|kz|uz|kg|ae)$/.test(hostname)) return "gis"
-    if (/^(?:www\.)?google\.(?:com|ru)$/.test(hostname) && /^\/maps(?:\/|$)/.test(pathname)) return "google"
-    if (/^maps\.google\.(?:com|ru)$/.test(hostname) || hostname === "maps.app.goo.gl" || (hostname === "goo.gl" && pathname.startsWith("/maps/"))) return "google"
-  } catch {
-    return
-  }
-}
-
 function CompanyMaps({ company }: { company: Company }) {
-  const legacyLinks = (company.website ?? "").split(";").map(toHref).filter((href) => href !== null)
-  const googleLink = company.observations?.match(/^Google Maps:[ \t]*(\S+)/m)?.[1]
-  const links = [
-    { label: "Яндекс", name: "Яндекс Карты", href: toHref(company.yandex_url) ?? legacyLinks.find((href) => mapSource(href) === "yandex") },
-    { label: "2ГИС", name: "2ГИС", href: toHref(company.gis_url) ?? legacyLinks.find((href) => mapSource(href) === "gis") },
-    { label: "Google", name: "Google Maps", href: toHref(googleLink) ?? legacyLinks.find((href) => mapSource(href) === "google") },
-  ].filter((link) => link.href)
+  const links = companyMapLinks(company)
 
   if (!links.length) return <Plain text={null} />
 
