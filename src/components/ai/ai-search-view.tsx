@@ -14,6 +14,8 @@ import { useSaveSearchNiche, useSearchNiches } from "@/lib/data/ai-search-niches
 import { useCompanies, useSaveCompany } from "@/lib/data/companies"
 import { companyContactHref } from "@/lib/company-contacts"
 import { toHref } from "@/lib/format"
+import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/lib/parser-endpoint"
+import { useLocalStorage } from "@/lib/use-local-storage"
 import { cn } from "@/lib/utils"
 
 const CITIES: [string, string][] = [
@@ -112,18 +114,6 @@ const splitv = (s?: string) => String(s || "").split(/;\s*/).map((x) => x.trim()
 const union = (a?: string, b?: string) => [...new Set([...splitv(a), ...splitv(b)])].join("; ")
 const googleNote = "Google Maps: "
 
-function parserEndpoint(value: string) {
-  try {
-    const url = new URL(value.trim())
-    if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) return null
-    const path = url.pathname.replace(/\/+$/, "")
-    url.pathname = path.endsWith("/search") ? path : `${path}/search`
-    return url.href
-  } catch {
-    return null
-  }
-}
-
 // Профили на max.ru — не сайт компании, поэтому в «Сайт» их не кладём
 const isMaxProfile = (value: string) => {
   try {
@@ -170,7 +160,7 @@ export function AISearchView() {
   const [useYandex, setUseYandex] = useState(true)
   const [use2gis, setUse2gis] = useState(true)
   const [useGoogle, setUseGoogle] = useState(false)
-  const [server, setServer] = useState("http://localhost:3000/search")
+  const [server, setServer] = useLocalStorage(PARSER_ADDRESS_KEY, DEFAULT_PARSER_ADDRESS)
   const [running, setRunning] = useState(false)
   const [adding, setAdding] = useState(false)
   const [progress, setProgress] = useState<SourceProgress[]>([])
@@ -780,7 +770,7 @@ export function AISearchView() {
                 id="server"
                 value={server}
                 onChange={(e) => setServer(e.target.value)}
-                placeholder="http://localhost:3000/search"
+                placeholder={DEFAULT_PARSER_ADDRESS}
                 disabled={running}
               />
             </div>

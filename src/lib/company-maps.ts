@@ -17,8 +17,8 @@ export function companyMapLinks(company: Pick<Company, "website" | "observations
   const legacyLinks = (company.website ?? "").split(";").map(toHref).filter((href) => href !== null)
   const googleLink = company.observations?.match(/^Google Maps:[ \t]*(\S+)/m)?.[1]
   return [
-    { label: "Яндекс", name: "Яндекс Карты", href: toHref(company.yandex_url) ?? legacyLinks.find((href) => mapSource(href) === "yandex") },
-    { label: "2ГИС", name: "2ГИС", href: toHref(company.gis_url) ?? legacyLinks.find((href) => mapSource(href) === "gis") },
-    { label: "Google", name: "Google Maps", href: toHref(googleLink) ?? legacyLinks.find((href) => mapSource(href) === "google") },
+    { source: "yandex", label: "Яндекс", name: "Яндекс Карты", href: toHref(company.yandex_url) ?? legacyLinks.find((href) => mapSource(href) === "yandex") },
+    { source: "2gis", label: "2ГИС", name: "2ГИС", href: toHref(company.gis_url) ?? legacyLinks.find((href) => mapSource(href) === "gis") },
+    { source: "google", label: "Google", name: "Google Maps", href: toHref(googleLink) ?? legacyLinks.find((href) => mapSource(href) === "google") },
   ].flatMap(({ href, ...link }) => href ? [{ ...link, href }] : [])
 }

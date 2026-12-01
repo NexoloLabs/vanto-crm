@@ -41,6 +41,7 @@ import { COMPANY_STATUSES, DEMO_STATUSES, PAID_STATUSES, STATUS_MAP, type Compan
 import { useChangeStatus, useCompanies, useDeleteCompanies } from "@/lib/data/companies"
 import { COMPANY_FIELDS, displayValue } from "@/lib/company-fields"
 import { exportCSV, exportXLSX, stamp, type Row } from "@/lib/export"
+import { BulkCompanyMapsDownload } from "./company-maps-download"
 import { useLocalStorage } from "@/lib/use-local-storage"
 import type { Company } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -434,6 +435,12 @@ export function CompaniesView() {
           <Button size="sm" variant="outline" className="bg-card" onClick={() => doExport("xlsx", true)}>
             <Download /> Экспорт
           </Button>
+          <BulkCompanyMapsDownload companies={sorted.filter((company) => selected.has(company.id))} />
+          {selected.size < filtered.length && (
+            <Button size="sm" variant="outline" className="bg-card" onClick={() => setSelected(new Set(filtered.map((company) => company.id)))}>
+              Выбрать все ({filtered.length})
+            </Button>
+          )}
           <Button size="sm" variant="outline" className="bg-card text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300" onClick={() => setBulkDelete(true)}>
             <Trash2 /> Удалить
           </Button>

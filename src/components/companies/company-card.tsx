@@ -45,6 +45,7 @@ import { ADDITIONAL_CONTACTS, companyContactHref, splitContacts } from "@/lib/co
 import { companyMapLinks } from "@/lib/company-maps"
 import { cn } from "@/lib/utils"
 import { CompanyRowActions, copyContacts } from "./row-actions"
+import { CompanyMapsDownload } from "./company-maps-download"
 import { useCompanyActions } from "./use-company-actions"
 import { SimpleSelect } from "@/components/common/simple-select"
 
@@ -194,6 +195,7 @@ function CardHeader({ company, handlers, listHref }: { company: Company; handler
           <Button variant="outline" className="bg-card" onClick={() => handlers.onEdit(company)}>
             <Pencil /> Редактировать
           </Button>
+          <CompanyMapsDownload company={company} />
           <Button variant="outline" className="bg-card" render={<Link href={`/ai-analysis?company=${company.id}`} />} nativeButton={false}>
             <Sparkles /> AI-анализ
           </Button>
