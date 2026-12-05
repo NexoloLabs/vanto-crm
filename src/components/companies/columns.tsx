@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react"
 import Link from "next/link"
-import { ExternalLink } from "lucide-react"
+import { Copy, ExternalLink } from "lucide-react"
+import { toast } from "sonner"
 import { PaidBadge, ScoreBadge, StatusBadge } from "@/components/common/badges"
 import { DEMO_STATUSES, labelOf } from "@/lib/constants"
 import { formatDate, formatMoney, telegramHref, toHref } from "@/lib/format"
@@ -32,6 +33,36 @@ function Clamp({ text }: { text: string | null }) {
 
 function Plain({ text }: { text: string | null | undefined }) {
   return text ? <span className="truncate">{text}</span> : <span className="text-muted-foreground">—</span>
+}
+
+function CopyableContacts({ contact }: { contact: Company["contact"] }) {
+  const values = [...new Set(splitContacts(contact))]
+  if (!values.length) return <Plain text={null} />
+
+  return (
+    <div className="grid min-w-0 justify-items-start gap-0.5">
+      {values.map((value) => (
+        <button
+          key={value}
+          type="button"
+          className="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 text-primary hover:underline"
+          aria-label={`Скопировать контакт ${value}`}
+          title={`Скопировать ${value}`}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(value)
+              toast.success("Контакт скопирован")
+            } catch {
+              toast.error("Не удалось скопировать контакт")
+            }
+          }}
+        >
+          <span className="truncate">{value}</span>
+          <Copy className="size-3 shrink-0" aria-hidden />
+        </button>
+      ))}
+    </div>
+  )
 }
 
 function CompanyMaps({ company }: { company: Company }) {
@@ -105,7 +136,7 @@ export const COMPANY_COLUMNS: CompanyColumn[] = [
       )
     },
   },
-  { id: "contact", label: "Контакт", width: 150, sort: (c) => lower(c.contact), defaultVisible: true, render: (c) => <Plain text={c.contact} /> },
+  { id: "contact", label: "Контакт", width: 150, sort: (c) => lower(c.contact), defaultVisible: true, render: (c) => <CopyableContacts contact={c.contact} /> },
   {
     id: "telegram",
     label: "Telegram",
