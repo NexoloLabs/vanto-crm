@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Download, Loader2, Pencil, Plus, Search, Square } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
-import { useCurrentUser } from "@/components/providers/app-providers"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -94,7 +93,8 @@ type ResultItem = {
 
 type ParserItem = Partial<
   Pick<ResultItem, ContactField | "name" | "address" | "category" | "hours" | "url"> &
-  Record<"rating" | "reviewCount" | "latitude" | "longitude", string | number>
+  Record<"rating" | "reviewCount" | "latitude" | "longitude", string | number> &
+  { contactsUnavailable: boolean }
 >
 
 type LogEntry = { text: string; err?: boolean }
@@ -123,6 +123,9 @@ function mapKey(value: string) {
     const url = new URL(value)
     const id = url.pathname.match(/\/(?:org\/(?:[^/]+\/)?|firm\/)(\d+)(?:\/|$)/)?.[1]
     const host = url.hostname.replace(/^www\./, "")
+    if (host === "vk.com" || host === "vk.ru") {
+      return "vk.ru" + url.pathname.replace(/\/$/, "").toLowerCase().replace(/^\/public(?=\d+$)/, "/club")
+    }
     if (host === "google.com") {
       const place = url.pathname.match(/!1s([^!]+)/)?.[1] ?? url.searchParams.get("query_place_id") ?? url.searchParams.get("cid")
       if (place) return `google.com/${place}`
@@ -166,8 +169,6 @@ const SOCIAL_LABELS: Array<[ContactField, string]> = [
 ]
 
 export function AISearchView() {
-  const { id: userId } = useCurrentUser()
-  const vkTokenKey = `vanto:vk-access-token:${userId}`
   const nichesQuery = useSearchNiches()
   const saveNiche = useSaveSearchNiche()
   const niches = nichesQuery.data ?? []
@@ -187,7 +188,6 @@ export function AISearchView() {
   const [useGoogle, setUseGoogle] = useState(false)
   const [useVk, setUseVk] = useState(true)
   const [sourceGroup, setSourceGroup] = useState<"maps" | "social">("maps")
-  const [vkToken, setVkToken] = useState("")
   const [server, setServer] = useLocalStorage(PARSER_ADDRESS_KEY, DEFAULT_PARSER_ADDRESS)
   const [running, setRunning] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -275,16 +275,6 @@ export function AISearchView() {
     setLog((prev) => [...prev, { text, err }])
   }
 
-  const updateVkToken = (value: string) => {
-    setVkToken(value)
-    try {
-      if (value) window.sessionStorage.setItem(vkTokenKey, value)
-      else window.sessionStorage.removeItem(vkTokenKey)
-    } catch {
-      // Токен остаётся доступен, пока открыта страница поиска.
-    }
-  }
-
   const runSearch = async () => {
     if (activeRun.current) return
     const enabled = {
@@ -305,12 +295,7 @@ export function AISearchView() {
       toast.error("Добавьте хотя бы один запрос")
       return
     }
-    const token = vkToken.trim()
-    if (sourceGroup === "social" && !token) {
-      toast.error("Введите пользовательский токен ВК")
-      return
-    }
-    const endpoint = sourceGroup === "social" ? "/api/vk/search" : parserEndpoint(server)
+    const endpoint = parserEndpoint(server)
     if (!endpoint) {
       appendLog("Укажите корректный HTTP(S)-адрес сервера парсера.", true)
       toast.error("Укажите корректный адрес сервера парсера")
@@ -355,6 +340,7 @@ export function AISearchView() {
     const mergeItems = (items: ParserItem[], src: Source, sourceLabel: string, limitRemaining: number) => {
       let addedForSource = 0
       let skippedSite = 0
+      let unknownWebsite = 0
       let skippedCrm = 0
       let duplicates = 0
       for (const raw of items) {
@@ -373,6 +359,10 @@ export function AISearchView() {
         const website = cleanWebsite(it.website)
         if (noWebsite && splitv(website).length) {
           skippedSite += 1
+          continue
+        }
+        if (noWebsite && raw.contactsUnavailable) {
+          unknownWebsite += 1
           continue
         }
         const address = String(it.address || "")
@@ -448,13 +438,12 @@ export function AISearchView() {
         addedForSource += 1
       }
       setResults([...list])
-      return { added: addedForSource, skippedSite, skippedCrm, duplicates }
+      return { added: addedForSource, skippedSite, skippedCrm, duplicates, unknownWebsite }
     }
 
     for (const { id: src, label: srcLabel } of sources) {
       let closing: Promise<void> | undefined
       const closeSource = () => {
-        if (src === "vk") return Promise.resolve()
         if (closing) return closing
         closing = fetch(closeEndpoint, {
           method: "POST",
@@ -486,10 +475,7 @@ export function AISearchView() {
         try {
           const r = await fetch(endpoint, {
             method: "POST",
-            headers: src === "vk"
-              ? { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
-              : { "Content-Type": "application/json" },
-            redirect: src === "vk" ? "error" : "follow",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               source: src, query, city: cityName, slug: citySlug, district: district || undefined,
               limit, offset, contacts: collect, websites: src !== "vk" && scanWebsites,
@@ -507,11 +493,11 @@ export function AISearchView() {
           if (!Array.isArray(data?.items)) throw new Error("Парсер не вернул список карточек")
           const items = data.items as ParserItem[]
           const remaining = target - collectedForSource
-          const { added, skippedSite, skippedCrm, duplicates } = mergeItems(items, src, srcLabel, remaining)
+          const { added, skippedSite, skippedCrm, duplicates, unknownWebsite } = mergeItems(items, src, srcLabel, remaining)
           collectedForSource += added
           const found = collectedForSource
           setProgress((current) => current.map((source) => source.id === src ? { ...source, found } : source))
-          appendLog(`  получено ${items.length}, добавлено ${added}, в CRM ${skippedCrm}, повторы ${duplicates}${noWebsite ? `, с сайтом ${skippedSite}` : ""} (итого ${collectedForSource}/${target})`)
+          appendLog(`  получено ${items.length}, добавлено ${added}, в CRM ${skippedCrm}, повторы ${duplicates}${noWebsite ? `, с сайтом ${skippedSite}` : ""}${unknownWebsite ? `, сайт не удалось проверить ${unknownWebsite}` : ""} (итого ${collectedForSource}/${target})`)
           if (collectedForSource >= target) break
           const validOffset = src === "vk"
             ? data.nextOffset >= offset + items.length && data.nextOffset <= offset + limit
@@ -787,13 +773,7 @@ export function AISearchView() {
           </div>
 
           <Tabs className="mt-4" value={sourceGroup} onValueChange={(value) => {
-            if (value !== "maps" && value !== "social") return
-            if (value === "social") {
-              try {
-                setVkToken(window.sessionStorage.getItem(vkTokenKey) ?? "")
-              } catch {}
-            }
-            setSourceGroup(value)
+            if (value === "maps" || value === "social") setSourceGroup(value)
           }}>
             <TabsList aria-label="Источники поиска">
               <TabsTrigger value="maps" disabled={running}>Карты</TabsTrigger>
@@ -818,30 +798,6 @@ export function AISearchView() {
                 <Checkbox checked={useVk} onCheckedChange={(v) => setUseVk(v === true)} disabled={running} />
                 ВК
               </label>
-              {useVk && (
-                <div className="grid max-w-md gap-1.5 pt-2">
-                  <Label htmlFor="vk-access-token">Пользовательский токен ВК</Label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="vk-access-token"
-                      type="password"
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={2048}
-                      value={vkToken}
-                      onChange={(event) => updateVkToken(event.target.value.trim())}
-                      placeholder="Вставьте access token"
-                      disabled={running}
-                    />
-                    {vkToken && (
-                      <Button type="button" variant="outline" onClick={() => updateVkToken("")} disabled={running}>
-                        Удалить
-                      </Button>
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground">Токен хранится в этой вкладке браузера.</p>
-                </div>
-              )}
             </TabsContent>
           </Tabs>
           <div className="mt-4 flex flex-wrap items-end gap-4">
@@ -874,7 +830,7 @@ export function AISearchView() {
                 />
               </div>
             )}
-            {sourceGroup === "maps" && <div className="ml-auto w-full max-w-xs grid gap-1.5">
+            <div className="ml-auto w-full max-w-xs grid gap-1.5">
               <Label htmlFor="server">Адрес сервера парсера</Label>
               <Input
                 id="server"
@@ -883,7 +839,7 @@ export function AISearchView() {
                 placeholder={DEFAULT_PARSER_ADDRESS}
                 disabled={running}
               />
-            </div>}
+            </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
