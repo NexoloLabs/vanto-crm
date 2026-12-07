@@ -5,15 +5,33 @@ import { Download, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { splitContacts } from "@/lib/company-contacts"
 import { companyMapLinks } from "@/lib/company-maps"
+import { toHref } from "@/lib/format"
 import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/lib/parser-endpoint"
 import type { Company } from "@/lib/types"
 import { useLocalStorage } from "@/lib/use-local-storage"
 
-type MapLink = ReturnType<typeof companyMapLinks>[number]
+type ExportLink = { source: string; name: string; href: string }
 const notice = { position: "top-left" } as const
 
-function saveHtml(company: Company, link: MapLink, blob: Blob) {
+function companyExportLinks(company: Company): ExportLink[] {
+  const maps = companyMapLinks(company)
+  if (maps.length) return maps
+  for (const contact of splitContacts(company.vk)) {
+    const href = toHref(contact)
+    if (!href) continue
+    try {
+      const url = new URL(href)
+      if (!/^(?:(?:www|m)\.)?vk\.(?:ru|com)$/i.test(url.hostname) || url.username || url.password || url.port ||
+          !/^\/[\w.]{1,100}\/?$/.test(url.pathname)) continue
+      return [{ source: "vk", name: "ВКонтакте", href: `https://vk.ru${url.pathname.replace(/\/$/, "")}` }]
+    } catch {}
+  }
+  return []
+}
+
+function saveHtml(company: Company, link: ExportLink, blob: Blob) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement("a")
   const name = company.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_").trim().slice(0, 100)
@@ -30,18 +48,18 @@ function useMapsDownload() {
   const [progress, setProgress] = useState("")
   const running = useRef(false)
 
-  async function download(entries: { company: Company; link?: MapLink }[]) {
+  async function download(entries: { company: Company; link?: ExportLink }[]) {
     if (running.current || !entries.length) return
     const skipped = entries.filter(({ link }) => !link).map(({ company }) => company.name)
     const jobs = entries.flatMap(({ company, link }) => link ? [{ company, link }] : [])
     const skippedList = skipped.length > 0 && (
       <div className="mt-1 max-h-40 overflow-auto break-words">
-        Пропущены, нет ссылок на карты ({skipped.length})
+        Пропущены: нет ссылки на карты или ВКонтакте ({skipped.length})
         <ul className="mt-1 list-disc pl-4">{skipped.map((name, i) => <li key={i}>{name}</li>)}</ul>
       </div>
     )
     if (skipped.length) {
-      toast.info(entries.length === 1 ? "Добавьте ссылку на карты, чтобы скачать данные компании" : "У части компаний нет ссылок на карты", {
+      toast.info(entries.length === 1 ? "Добавьте ссылку на карты или ВКонтакте, чтобы скачать данные" : "У части компаний нет источника для выгрузки", {
         ...notice,
         description: entries.length > 1 ? skippedList : undefined,
         duration: entries.length > 1 ? Infinity : 5000,
@@ -108,7 +126,7 @@ function useMapsDownload() {
 
 export function CompanyMapsDownload({ company }: { company: Company }) {
   const { download, progress } = useMapsDownload()
-  const links = companyMapLinks(company)
+  const links = companyExportLinks(company)
   if (links.length < 2) {
     return (
       <Button variant="outline" className="bg-card" disabled={Boolean(progress)} onClick={() => void download([{ company, link: links[0] }])}>
@@ -134,9 +152,9 @@ export function BulkCompanyMapsDownload({ companies }: { companies: Company[] })
   const { download, progress } = useMapsDownload()
   return (
     <Button size="sm" variant="outline" className="bg-card" disabled={Boolean(progress)}
-      onClick={() => void download(companies.map((company) => ({ company, link: companyMapLinks(company)[0] })))}>
+      onClick={() => void download(companies.map((company) => ({ company, link: companyExportLinks(company)[0] })))}>
       {progress ? <Loader2 className="animate-spin" /> : <Download />}
-      {progress ? `Скачивание ${progress}` : "Скачать данные с карт"}
+      {progress ? `Скачивание ${progress}` : "Скачать данные"}
     </Button>
   )
 }
