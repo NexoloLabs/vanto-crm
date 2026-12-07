@@ -772,14 +772,14 @@ export function AISearchView() {
             </Button>
           </div>
 
-          <Tabs className="mt-4" value={sourceGroup} onValueChange={(value) => {
+          <Tabs className="mt-5 gap-4" value={sourceGroup} onValueChange={(value) => {
             if (value === "maps" || value === "social") setSourceGroup(value)
           }}>
             <TabsList aria-label="Источники поиска">
               <TabsTrigger value="maps" disabled={running}>Карты</TabsTrigger>
               <TabsTrigger value="social" disabled={running}>Соцсети</TabsTrigger>
             </TabsList>
-            <TabsContent value="maps" className="flex flex-wrap gap-4">
+            <TabsContent value="maps" className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <label className="flex items-center gap-2">
                 <Checkbox checked={useYandex} onCheckedChange={(v) => setUseYandex(v === true)} disabled={running} />
                 Яндекс Карты
@@ -793,14 +793,14 @@ export function AISearchView() {
                 Google Maps
               </label>
             </TabsContent>
-            <TabsContent value="social" className="space-y-1">
+            <TabsContent value="social">
               <label className="flex items-center gap-2">
                 <Checkbox checked={useVk} onCheckedChange={(v) => setUseVk(v === true)} disabled={running} />
                 ВК
               </label>
             </TabsContent>
           </Tabs>
-          <div className="mt-4 flex flex-wrap items-end gap-4">
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border/60 pt-4">
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={collectContacts || noWebsite || (sourceGroup === "maps" && scanWebsites)} onCheckedChange={(v) => setCollectContacts(v === true)} disabled={running || noWebsite || (sourceGroup === "maps" && scanWebsites)} />
               Собирать контакты из карточек
@@ -818,8 +818,11 @@ export function AISearchView() {
               }} disabled={running || (sourceGroup === "maps" && scanWebsites)} />
               Только без сайта в карточке
             </label>
+          </div>
+
+          <div className="mt-4 grid max-w-3xl gap-4 sm:grid-cols-2">
             {sourceGroup === "maps" && useYandex && (
-              <div className="grid w-full max-w-xs gap-1.5">
+              <div className="grid min-w-0 content-start gap-1.5">
                 <Label htmlFor="search-districts">Районы для Яндекс Карт</Label>
                 <Input
                   id="search-districts"
@@ -830,7 +833,7 @@ export function AISearchView() {
                 />
               </div>
             )}
-            <div className="ml-auto w-full max-w-xs grid gap-1.5">
+            <div className="grid min-w-0 content-start gap-1.5">
               <Label htmlFor="server">Адрес сервера парсера</Label>
               <Input
                 id="server"
@@ -842,7 +845,7 @@ export function AISearchView() {
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="mt-5 flex flex-wrap items-center gap-2">
             <Button onClick={runSearch} disabled={!selectedNiche || nicheControlsDisabled || adding}>
               {running ? <Loader2 className="animate-spin" /> : <Search />}
               Найти компании
