@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { companyMapLinks } from "@/lib/company-maps"
-import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint, resolveParserEndpoint } from "@/lib/parser-endpoint"
+import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/lib/parser-endpoint"
 import type { Company } from "@/lib/types"
 import { useLocalStorage } from "@/lib/use-local-storage"
 
@@ -48,8 +48,8 @@ function useMapsDownload() {
       })
     }
     if (!jobs.length) return
-    const configuredEndpoint = parserEndpoint(address, "export-card")
-    if (!configuredEndpoint) {
+    const endpoint = parserEndpoint(address, "export-card")
+    if (!endpoint) {
       toast.info("Проверьте адрес парсера в разделе «Поиск компаний»", notice)
       return
     }
@@ -59,7 +59,6 @@ function useMapsDownload() {
     let interrupted = ""
     const failed: string[] = []
     try {
-      const endpoint = await resolveParserEndpoint(configuredEndpoint)
       for (const [index, { company, link }] of jobs.entries()) {
         setProgress(`${index + 1}/${jobs.length}`)
         try {

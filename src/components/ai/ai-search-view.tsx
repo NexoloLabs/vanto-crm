@@ -15,7 +15,7 @@ import { useSaveSearchNiche, useSearchNiches } from "@/lib/data/ai-search-niches
 import { useCompanies, useSaveCompany } from "@/lib/data/companies"
 import { companyContactHref } from "@/lib/company-contacts"
 import { toHref } from "@/lib/format"
-import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint, resolveParserEndpoint } from "@/lib/parser-endpoint"
+import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/lib/parser-endpoint"
 import { useLocalStorage } from "@/lib/use-local-storage"
 import { cn } from "@/lib/utils"
 
@@ -295,8 +295,8 @@ export function AISearchView() {
       toast.error("Добавьте хотя бы один запрос")
       return
     }
-    const configuredEndpoint = parserEndpoint(server)
-    if (!configuredEndpoint) {
+    const endpoint = parserEndpoint(server)
+    if (!endpoint) {
       appendLog("Укажите корректный HTTP(S)-адрес сервера парсера.", true)
       toast.error("Укажите корректный адрес сервера парсера")
       return
@@ -309,6 +309,7 @@ export function AISearchView() {
     // сайт узнаём из контактов, поэтому при фильтре «без сайта» собираем их принудительно
     const collect = collectContacts || noWebsite || (sourceGroup === "maps" && scanWebsites)
     const districts = [...new Set(districtsText.split(/[,\n]/).map((d) => d.trim()).filter(Boolean))]
+    const closeEndpoint = endpoint.replace(/\/search$/, "/close")
 
     const run: SearchRun = { controller: new AbortController() }
     const { signal } = run.controller
@@ -319,9 +320,7 @@ export function AISearchView() {
     setProgress(sources.map((source) => ({ ...source, found: 0, target })))
     setRunning(true)
     if (pendingClose.current) await pendingClose.current
-    const endpoint = await resolveParserEndpoint(configuredEndpoint, signal)
     if (signal.aborted) return
-    const closeEndpoint = endpoint.replace(/\/search$/, "/close")
 
     const index = new Map<string, ResultItem>()
     const list: ResultItem[] = []
