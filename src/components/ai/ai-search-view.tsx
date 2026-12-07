@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Download, Loader2, Pencil, Plus, Search, Square } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
+import { useCurrentUser } from "@/components/providers/app-providers"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { useSaveSearchNiche, useSearchNiches } from "@/lib/data/ai-search-niches"
 import { useCompanies, useSaveCompany } from "@/lib/data/companies"
@@ -52,6 +54,7 @@ const SOURCES = [
   { id: "yandex", label: "Яндекс Карты" },
   { id: "2gis", label: "2ГИС" },
   { id: "google", label: "Google Maps" },
+  { id: "vk", label: "ВК" },
 ] as const
 type Source = (typeof SOURCES)[number]["id"]
 const CONTACT_FIELDS = ["phone", "email", "telegram", "vk", "instagram", "whatsapp", "viber", "max", "website", "other", "contactSource"] as const
@@ -163,6 +166,8 @@ const SOCIAL_LABELS: Array<[ContactField, string]> = [
 ]
 
 export function AISearchView() {
+  const { id: userId } = useCurrentUser()
+  const vkTokenKey = `vanto:vk-access-token:${userId}`
   const nichesQuery = useSearchNiches()
   const saveNiche = useSaveSearchNiche()
   const niches = nichesQuery.data ?? []
@@ -180,6 +185,9 @@ export function AISearchView() {
   const [useYandex, setUseYandex] = useState(true)
   const [use2gis, setUse2gis] = useState(true)
   const [useGoogle, setUseGoogle] = useState(false)
+  const [useVk, setUseVk] = useState(true)
+  const [sourceGroup, setSourceGroup] = useState<"maps" | "social">("maps")
+  const [vkToken, setVkToken] = useState("")
   const [server, setServer] = useLocalStorage(PARSER_ADDRESS_KEY, DEFAULT_PARSER_ADDRESS)
   const [running, setRunning] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -209,6 +217,10 @@ export function AISearchView() {
       const googleUrl = c.observations?.split("\n").find((line) => line.startsWith(googleNote))?.slice(googleNote.length)
       for (const url of [c.yandex_url, c.gis_url, googleUrl]) {
         if (url) maps.add(mapKey(url))
+      }
+      for (const url of splitv(c.vk ?? undefined)) {
+        const href = toHref(url)
+        if (href) maps.add(mapKey(href))
       }
       for (const phone of splitv(c.contact ?? undefined)) {
         const normalized = normalizePhone(phone)
@@ -263,9 +275,24 @@ export function AISearchView() {
     setLog((prev) => [...prev, { text, err }])
   }
 
+  const updateVkToken = (value: string) => {
+    setVkToken(value)
+    try {
+      if (value) window.sessionStorage.setItem(vkTokenKey, value)
+      else window.sessionStorage.removeItem(vkTokenKey)
+    } catch {
+      // Токен остаётся доступен, пока открыта страница поиска.
+    }
+  }
+
   const runSearch = async () => {
     if (activeRun.current) return
-    const enabled = { yandex: useYandex, "2gis": use2gis, google: useGoogle }
+    const enabled = {
+      yandex: sourceGroup === "maps" && useYandex,
+      "2gis": sourceGroup === "maps" && use2gis,
+      google: sourceGroup === "maps" && useGoogle,
+      vk: sourceGroup === "social" && useVk,
+    }
     const sources = SOURCES.filter(({ id }) => enabled[id])
     if (!sources.length) {
       appendLog("Выберите хотя бы один источник.", true)
@@ -278,7 +305,12 @@ export function AISearchView() {
       toast.error("Добавьте хотя бы один запрос")
       return
     }
-    const endpoint = parserEndpoint(server)
+    const token = vkToken.trim()
+    if (sourceGroup === "social" && !token) {
+      toast.error("Введите пользовательский токен ВК")
+      return
+    }
+    const endpoint = sourceGroup === "social" ? "/api/vk/search" : parserEndpoint(server)
     if (!endpoint) {
       appendLog("Укажите корректный HTTP(S)-адрес сервера парсера.", true)
       toast.error("Укажите корректный адрес сервера парсера")
@@ -290,7 +322,7 @@ export function AISearchView() {
       return
     }
     // сайт узнаём из контактов, поэтому при фильтре «без сайта» собираем их принудительно
-    const collect = collectContacts || noWebsite || scanWebsites
+    const collect = collectContacts || noWebsite || (sourceGroup === "maps" && scanWebsites)
     const districts = [...new Set(districtsText.split(/[,\n]/).map((d) => d.trim()).filter(Boolean))]
     const closeEndpoint = endpoint.replace(/\/search$/, "/close")
 
@@ -314,7 +346,7 @@ export function AISearchView() {
       if (splitv(phone).some((p) => crmKeys.phones.has(normalizePhone(p)))) return true
       return crmKeys.byName.get(normalizeName(name))?.some((company) => {
         if (company.city && normalizeName(company.city) !== normalizeName(cityName)) return false
-        const existingUrl = src === "yandex" ? company.yandex_url : src === "2gis" ? company.gis_url :
+        const existingUrl = src === "yandex" ? company.yandex_url : src === "2gis" ? company.gis_url : src === "vk" ? company.vk :
           company.observations?.split("\n").find((line) => line.startsWith(googleNote))
         return !url || !existingUrl
       })
@@ -422,6 +454,7 @@ export function AISearchView() {
     for (const { id: src, label: srcLabel } of sources) {
       let closing: Promise<void> | undefined
       const closeSource = () => {
+        if (src === "vk") return Promise.resolve()
         if (closing) return closing
         closing = fetch(closeEndpoint, {
           method: "POST",
@@ -453,10 +486,13 @@ export function AISearchView() {
         try {
           const r = await fetch(endpoint, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: src === "vk"
+              ? { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
+              : { "Content-Type": "application/json" },
+            redirect: src === "vk" ? "error" : "follow",
             body: JSON.stringify({
               source: src, query, city: cityName, slug: citySlug, district: district || undefined,
-              limit, offset, contacts: collect, websites: scanWebsites,
+              limit, offset, contacts: collect, websites: src !== "vk" && scanWebsites,
             }),
             signal,
           })
@@ -477,7 +513,10 @@ export function AISearchView() {
           setProgress((current) => current.map((source) => source.id === src ? { ...source, found } : source))
           appendLog(`  получено ${items.length}, добавлено ${added}, в CRM ${skippedCrm}, повторы ${duplicates}${noWebsite ? `, с сайтом ${skippedSite}` : ""} (итого ${collectedForSource}/${target})`)
           if (collectedForSource >= target) break
-          if (Number.isSafeInteger(data.nextOffset) && data.nextOffset === offset + items.length && data.nextOffset > offset) {
+          const validOffset = src === "vk"
+            ? data.nextOffset >= offset + items.length && data.nextOffset <= offset + limit
+            : data.nextOffset === offset + items.length
+          if (Number.isSafeInteger(data.nextOffset) && validOffset && data.nextOffset > offset) {
             offset = data.nextOffset
             continue
           }
@@ -656,7 +695,7 @@ export function AISearchView() {
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
         title="Поиск компаний"
-        description="Поиск компаний в Яндекс Картах, 2ГИС и Google Maps через локальный парсер"
+        description="Поиск компаний на картах и во ВКонтакте через локальный парсер"
       />
 
       <div className="space-y-5">
@@ -747,32 +786,83 @@ export function AISearchView() {
             </Button>
           </div>
 
+          <Tabs className="mt-4" value={sourceGroup} onValueChange={(value) => {
+            if (value !== "maps" && value !== "social") return
+            if (value === "social") {
+              try {
+                setVkToken(window.sessionStorage.getItem(vkTokenKey) ?? "")
+              } catch {}
+            }
+            setSourceGroup(value)
+          }}>
+            <TabsList aria-label="Источники поиска">
+              <TabsTrigger value="maps" disabled={running}>Карты</TabsTrigger>
+              <TabsTrigger value="social" disabled={running}>Соцсети</TabsTrigger>
+            </TabsList>
+            <TabsContent value="maps" className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2">
+                <Checkbox checked={useYandex} onCheckedChange={(v) => setUseYandex(v === true)} disabled={running} />
+                Яндекс Карты
+              </label>
+              <label className="flex items-center gap-2">
+                <Checkbox checked={use2gis} onCheckedChange={(v) => setUse2gis(v === true)} disabled={running} />
+                2ГИС
+              </label>
+              <label className="flex items-center gap-2">
+                <Checkbox checked={useGoogle} onCheckedChange={(v) => setUseGoogle(v === true)} disabled={running} />
+                Google Maps
+              </label>
+            </TabsContent>
+            <TabsContent value="social" className="space-y-1">
+              <label className="flex items-center gap-2">
+                <Checkbox checked={useVk} onCheckedChange={(v) => setUseVk(v === true)} disabled={running} />
+                ВК
+              </label>
+              {useVk && (
+                <div className="grid max-w-md gap-1.5 pt-2">
+                  <Label htmlFor="vk-access-token">Пользовательский токен ВК</Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="vk-access-token"
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={2048}
+                      value={vkToken}
+                      onChange={(event) => updateVkToken(event.target.value.trim())}
+                      placeholder="Вставьте access token"
+                      disabled={running}
+                    />
+                    {vkToken && (
+                      <Button type="button" variant="outline" onClick={() => updateVkToken("")} disabled={running}>
+                        Удалить
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">Токен хранится в этой вкладке браузера.</p>
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
           <div className="mt-4 flex flex-wrap items-end gap-4">
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={useYandex} onCheckedChange={(v) => setUseYandex(v === true)} disabled={running} />
-              Яндекс Карты
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={use2gis} onCheckedChange={(v) => setUse2gis(v === true)} disabled={running} />
-              2ГИС
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={useGoogle} onCheckedChange={(v) => setUseGoogle(v === true)} disabled={running} />
-              Google Maps
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={collectContacts || noWebsite || scanWebsites} onCheckedChange={(v) => setCollectContacts(v === true)} disabled={running || noWebsite || scanWebsites} />
+              <Checkbox checked={collectContacts || noWebsite || (sourceGroup === "maps" && scanWebsites)} onCheckedChange={(v) => setCollectContacts(v === true)} disabled={running || noWebsite || (sourceGroup === "maps" && scanWebsites)} />
               Собирать контакты из карточек
             </label>
+            {sourceGroup === "maps" && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={scanWebsites} onCheckedChange={(v) => setScanWebsites(v === true)} disabled={running || noWebsite} />
+                Искать контакты на сайтах
+              </label>
+            )}
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={scanWebsites} onCheckedChange={(v) => setScanWebsites(v === true)} disabled={running || noWebsite} />
-              Искать контакты на сайтах
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={noWebsite} onCheckedChange={(v) => setNoWebsite(v === true)} disabled={running || scanWebsites} />
+              <Checkbox checked={noWebsite} onCheckedChange={(v) => {
+                if (v === true) setScanWebsites(false)
+                setNoWebsite(v === true)
+              }} disabled={running || (sourceGroup === "maps" && scanWebsites)} />
               Только без сайта в карточке
             </label>
-            {useYandex && (
+            {sourceGroup === "maps" && useYandex && (
               <div className="grid w-full max-w-xs gap-1.5">
                 <Label htmlFor="search-districts">Районы для Яндекс Карт</Label>
                 <Input
@@ -784,7 +874,7 @@ export function AISearchView() {
                 />
               </div>
             )}
-            <div className="ml-auto w-full max-w-xs grid gap-1.5">
+            {sourceGroup === "maps" && <div className="ml-auto w-full max-w-xs grid gap-1.5">
               <Label htmlFor="server">Адрес сервера парсера</Label>
               <Input
                 id="server"
@@ -793,7 +883,7 @@ export function AISearchView() {
                 placeholder={DEFAULT_PARSER_ADDRESS}
                 disabled={running}
               />
-            </div>
+            </div>}
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -943,8 +1033,8 @@ export function AISearchView() {
                         />
                       </td>
                       <td className="px-4 py-2.5 font-medium text-navy">
-                        {mapLinks.length > 0 ? (
-                          <a href={mapLinks[0][1]} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                        {r.url ? (
+                          <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                             {r.name}
                           </a>
                         ) : r.name}
