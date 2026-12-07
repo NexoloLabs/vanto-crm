@@ -18,14 +18,34 @@ import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/li
 import { useLocalStorage } from "@/lib/use-local-storage"
 import { cn } from "@/lib/utils"
 
-const CITIES: [string, string][] = [
-  ["Москва", "moscow"], ["Санкт-Петербург", "spb"], ["Новосибирск", "novosibirsk"], ["Екатеринбург", "ekaterinburg"],
-  ["Казань", "kazan"], ["Нижний Новгород", "n_novgorod"], ["Челябинск", "chelyabinsk"], ["Самара", "samara"],
-  ["Омск", "omsk"], ["Ростов-на-Дону", "rostov"], ["Уфа", "ufa"], ["Красноярск", "krasnoyarsk"],
-  ["Воронеж", "voronezh"], ["Пермь", "perm"], ["Волгоград", "volgograd"], ["Краснодар", "krasnodar"],
-  ["Саратов", "saratov"], ["Тюмень", "tyumen"], ["Тольятти", "tolyatti"], ["Ижевск", "izhevsk"],
-  ["Барнаул", "barnaul"], ["Иркутск", "irkutsk"], ["Хабаровск", "habarovsk"], ["Владивосток", "vladivostok"],
-  ["Сочи", "sochi"], ["Калининград", "kaliningrad"],
+// По убыванию численности населения города на 1 января 2025 года (Росстат).
+const CITIES: [name: string, slug: string, timeZone: string][] = [
+  ["Москва", "moscow", "МСК"],
+  ["Санкт-Петербург", "spb", "МСК"],
+  ["Новосибирск", "novosibirsk", "МСК+4"],
+  ["Екатеринбург", "ekaterinburg", "МСК+2"],
+  ["Казань", "kazan", "МСК"],
+  ["Красноярск", "krasnoyarsk", "МСК+4"],
+  ["Нижний Новгород", "n_novgorod", "МСК"],
+  ["Челябинск", "chelyabinsk", "МСК+2"],
+  ["Уфа", "ufa", "МСК+2"],
+  ["Краснодар", "krasnodar", "МСК"],
+  ["Самара", "samara", "МСК+1"],
+  ["Ростов-на-Дону", "rostov", "МСК"],
+  ["Омск", "omsk", "МСК+3"],
+  ["Воронеж", "voronezh", "МСК"],
+  ["Пермь", "perm", "МСК+2"],
+  ["Волгоград", "volgograd", "МСК"],
+  ["Саратов", "saratov", "МСК+1"],
+  ["Тюмень", "tyumen", "МСК+2"],
+  ["Тольятти", "tolyatti", "МСК+1"],
+  ["Барнаул", "barnaul", "МСК+4"],
+  ["Ижевск", "izhevsk", "МСК+1"],
+  ["Хабаровск", "habarovsk", "МСК+7"],
+  ["Иркутск", "irkutsk", "МСК+5"],
+  ["Владивосток", "vladivostok", "МСК+7"],
+  ["Калининград", "kaliningrad", "МСК−1"],
+  ["Сочи", "sochi", "МСК"],
 ]
 
 const SOURCES = [
@@ -684,8 +704,8 @@ export function AISearchView() {
                 onChange={(e) => setCitySlug(e.target.value)}
                 disabled={running}
               >
-                {CITIES.map(([name, slug]) => (
-                  <option key={slug} value={slug}>{name}</option>
+                {CITIES.map(([name, slug, timeZone]) => (
+                  <option key={slug} value={slug}>{name} ({timeZone})</option>
                 ))}
               </select>
             </div>
