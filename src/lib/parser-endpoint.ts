@@ -20,7 +20,7 @@ export async function resolveParserEndpoint(endpoint: string, signal?: AbortSign
       !["localhost", "127.0.0.1", "[::1]"].includes(primary.hostname) ||
       !["/search", "/export-card"].includes(primary.pathname)) return endpoint
 
-  if (primary.hostname === "[::1]") primary.hostname = "127.0.0.1"
+  primary.hostname = "127.0.0.1"
   const fallback = new URL(primary)
   fallback.port = FALLBACK_PARSER_PORT
   const timeout = AbortSignal.timeout(1800)
