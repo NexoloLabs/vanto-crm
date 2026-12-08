@@ -647,6 +647,7 @@ export function AISearchView() {
       ["Viber", (r) => r.viber],
       ["MAX", (r) => r.max],
       ["Сайт", (r) => r.website],
+      ["Карты", (r) => [r.yandexUrl, r.gisUrl, r.googleUrl].filter(Boolean).join("; ")],
       ["Яндекс Карты", (r) => r.yandexUrl],
       ["2ГИС", (r) => r.gisUrl],
       ["Google Maps", (r) => r.googleUrl],

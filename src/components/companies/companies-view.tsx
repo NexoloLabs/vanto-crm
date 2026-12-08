@@ -73,9 +73,12 @@ const SCORE_OPTIONS = [
 
 function toRows(list: Company[], kind: "csv" | "xlsx"): Row[] {
   return list.map((company) => {
-    const row = Object.fromEntries(COMPANY_FIELDS.map((field) => [field.label, displayValue(company, field)]))
-    if (kind === "csv") {
-      row["Карты"] = companyMapLinks(company).map(({ href }) => href).join("; ")
+    const row: Row = {}
+    for (const field of COMPANY_FIELDS) {
+      row[field.label] = displayValue(company, field)
+      if (kind === "csv" && field.key === "website") {
+        row["Карты"] = companyMapLinks(company).map(({ href }) => href).join("; ")
+      }
     }
     return row
   })
@@ -440,9 +443,15 @@ export function CompaniesView() {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button size="sm" variant="outline" className="bg-card" onClick={() => doExport("xlsx", true)}>
-            <Download /> Экспорт
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button size="sm" variant="outline" className="bg-card" />}>
+              <Download /> Экспорт
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onClick={() => doExport("xlsx", true)}>Excel (.xlsx)</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => doExport("csv", true)}>CSV (.csv)</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <BulkCompanyMapsDownload companies={sorted.filter((company) => selected.has(company.id))} />
           {selected.size < filtered.length && (
             <Button size="sm" variant="outline" className="bg-card" onClick={() => setSelected(new Set(filtered.map((company) => company.id)))}>
