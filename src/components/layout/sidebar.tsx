@@ -59,11 +59,11 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                       className={cn(
                         "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-colors",
                         active
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                          ? "overflow-hidden bg-sidebar-accent text-sidebar-accent-foreground"
                           : "text-sidebar-foreground hover:bg-muted hover:text-navy"
                       )}
                     >
-                      {active && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full bg-primary" />}
+                      {active && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-primary" />}
                       <Icon
                         className={cn(
                           "size-[18px] shrink-0",
