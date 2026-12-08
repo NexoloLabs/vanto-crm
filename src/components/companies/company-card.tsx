@@ -41,7 +41,7 @@ import { useAddNote, useAnalyses, useHistory, useLibrary } from "@/lib/data/libr
 import { useTasks, useToggleTask } from "@/lib/data/tasks"
 import { contactHref, formatDate, formatDateTime, formatMoney, formatRelative, telegramHref, toHref, todayISO } from "@/lib/format"
 import type { Analysis, Company, Payment, Task } from "@/lib/types"
-import { ADDITIONAL_CONTACTS, companyContactHref, splitContacts } from "@/lib/company-contacts"
+import { ADDITIONAL_CONTACTS, avitoListingId, companyContactHref, splitContacts } from "@/lib/company-contacts"
 import { companyMapLinks } from "@/lib/company-maps"
 import { cn } from "@/lib/utils"
 import { CompanyRowActions, copyContacts } from "./row-actions"
@@ -278,7 +278,7 @@ function Contacts({ company: c }: { company: Company }) {
       const href = resolve(value)
       const key = href ?? `${label}:${value}`
       if (contacts.has(key)) return
-      const service = href?.startsWith("mailto:") ? "Email" : label
+      const service = href && avitoListingId(href) ? "Авито" : href?.startsWith("mailto:") ? "Email" : label
       const buttonLabel = href?.startsWith("tel:") ? value : uniqueValues.length > 1 ? `${service} ${index + 1}` : service
       contacts.set(key, { label: buttonLabel, value, href })
     })

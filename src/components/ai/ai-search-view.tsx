@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { useSaveSearchNiche, useSearchNiches } from "@/lib/data/ai-search-niches"
 import { useCompanies, useSaveCompany } from "@/lib/data/companies"
-import { companyContactHref } from "@/lib/company-contacts"
+import { avitoListingId, companyContactHref } from "@/lib/company-contacts"
 import { toHref } from "@/lib/format"
 import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/lib/parser-endpoint"
 import { useLocalStorage } from "@/lib/use-local-storage"
@@ -54,10 +54,11 @@ const SOURCES = [
   { id: "2gis", label: "2ГИС" },
   { id: "google", label: "Google Maps" },
   { id: "vk", label: "ВК" },
+  { id: "avito", label: "Авито" },
 ] as const
 type Source = (typeof SOURCES)[number]["id"]
 const CONTACT_FIELDS = ["phone", "email", "telegram", "vk", "instagram", "whatsapp", "viber", "max", "website", "other", "contactSource"] as const
-const DETAIL_FIELDS = ["address", "category", "hours", "latitude", "longitude", "url"] as const
+const DETAIL_FIELDS = ["address", "category", "hours", "latitude", "longitude", "url", "listingTitle", "description", "price"] as const
 type ContactField = (typeof CONTACT_FIELDS)[number]
 
 type ResultItem = {
@@ -73,6 +74,9 @@ type ResultItem = {
   latitude: string
   longitude: string
   category: string
+  listingTitle: string
+  description: string
+  price: string
   url: string
   yandexUrl: string
   gisUrl: string
@@ -92,7 +96,7 @@ type ResultItem = {
 }
 
 type ParserItem = Partial<
-  Pick<ResultItem, ContactField | "name" | "address" | "category" | "hours" | "url"> &
+  Pick<ResultItem, ContactField | "name" | "address" | "category" | "hours" | "url" | "listingTitle" | "description" | "price"> &
   Record<"rating" | "reviewCount" | "latitude" | "longitude", string | number> &
   { contactsUnavailable: boolean }
 >
@@ -119,6 +123,8 @@ function normalizePhone(p?: string) {
 }
 
 function mapKey(value: string) {
+  const avitoId = avitoListingId(value)
+  if (avitoId) return `avito.ru/${avitoId}`
   try {
     const url = new URL(value)
     const id = url.pathname.match(/\/(?:org\/(?:[^/]+\/)?|firm\/)(\d+)(?:\/|$)/)?.[1]
@@ -187,6 +193,7 @@ export function AISearchView() {
   const [use2gis, setUse2gis] = useState(true)
   const [useGoogle, setUseGoogle] = useState(false)
   const [useVk, setUseVk] = useState(true)
+  const [useAvito, setUseAvito] = useState(false)
   const [sourceGroup, setSourceGroup] = useState<"maps" | "social">("maps")
   const [server, setServer] = useLocalStorage(PARSER_ADDRESS_KEY, DEFAULT_PARSER_ADDRESS)
   const [running, setRunning] = useState(false)
@@ -221,6 +228,10 @@ export function AISearchView() {
       for (const url of splitv(c.vk ?? undefined)) {
         const href = toHref(url)
         if (href) maps.add(mapKey(href))
+      }
+      for (const url of splitv(c.other_socials ?? undefined)) {
+        const id = avitoListingId(url)
+        if (id) maps.add(`avito.ru/${id}`)
       }
       for (const phone of splitv(c.contact ?? undefined)) {
         const normalized = normalizePhone(phone)
@@ -282,6 +293,7 @@ export function AISearchView() {
       "2gis": sourceGroup === "maps" && use2gis,
       google: sourceGroup === "maps" && useGoogle,
       vk: sourceGroup === "social" && useVk,
+      avito: sourceGroup === "social" && useAvito,
     }
     const sources = SOURCES.filter(({ id }) => enabled[id])
     if (!sources.length) {
@@ -329,6 +341,7 @@ export function AISearchView() {
     const isInCrm = (name: string, phone: string, url: string, src: Source) => {
       if (url && crmKeys.maps.has(mapKey(url))) return true
       if (splitv(phone).some((p) => crmKeys.phones.has(normalizePhone(p)))) return true
+      if (src === "avito") return false
       return crmKeys.byName.get(normalizeName(name))?.some((company) => {
         if (company.city && normalizeName(company.city) !== normalizeName(cityName)) return false
         const existingUrl = src === "yandex" ? company.yandex_url : src === "2gis" ? company.gis_url : src === "vk" ? company.vk :
@@ -346,7 +359,13 @@ export function AISearchView() {
       for (const raw of items) {
         const name = raw?.name?.trim()
         if (!name) continue
-        const otherLinks = splitv(raw.other)
+        let sourceUrl = toHref(raw.url) ?? ""
+        if (src === "avito") {
+          if (!avitoListingId(sourceUrl)) continue
+          const path = new URL(sourceUrl).pathname.replace(/\/$/, "")
+          sourceUrl = `https://www.avito.ru${path}`
+        }
+        const otherLinks = splitv(src === "avito" ? union(raw.other, sourceUrl) : raw.other)
         const misplacedRating = src === "2gis" ? raw.address?.trim().match(gisRatingInAddress)?.[1] : undefined
         const it = {
           ...raw,
@@ -367,13 +386,13 @@ export function AISearchView() {
         }
         const address = String(it.address || "")
         const phone = String(it.phone || "")
-        const mapUrl = toHref(it.url) ?? ""
+        const mapUrl = sourceUrl
         const yandexUrl = src === "yandex" ? mapUrl : ""
         const gisUrl = src === "2gis" ? mapUrl : ""
         const googleUrl = src === "google" ? mapUrl : ""
         const rating = String(it.rating ?? "")
         const reviewCount = String(it.reviewCount ?? "")
-        const keys = address || !mapUrl ? [normalizeKey(name, address)] : []
+        const keys = src !== "avito" && (address || !mapUrl) ? [normalizeKey(name, address)] : []
         if (mapUrl) keys.push("url:" + mapKey(mapUrl))
         splitv(phone).forEach((p) => {
           const np = normalizePhone(p)
@@ -416,6 +435,9 @@ export function AISearchView() {
           latitude: String(it.latitude ?? ""),
           longitude: String(it.longitude ?? ""),
           category: String(it.category || ""),
+          listingTitle: String(it.listingTitle || ""),
+          description: String(it.description || ""),
+          price: String(it.price || ""),
           url: mapUrl,
           yandexUrl,
           gisUrl,
@@ -478,12 +500,17 @@ export function AISearchView() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               source: src, query, city: cityName, slug: citySlug, district: district || undefined,
-              limit, offset, contacts: collect, websites: src !== "vk" && scanWebsites,
+              limit, offset, contacts: collect, websites: sourceGroup === "maps" && scanWebsites,
             }),
             signal,
           })
           const data = await r.json().catch(() => ({}))
           if (signal.aborted) return
+          if (src === "avito" && data.error === "Неизвестный источник") {
+            failedQueries += 1
+            appendLog("  ошибка: запущена версия парсера без Авито. Перезапустите актуальный parser-server-updated.exe.", true)
+            break
+          }
           if (data?.code === "SOURCE_BLOCKED" && typeof data.error === "string") {
             failedQueries += 1
             appendLog(`  ошибка: ${data.error}`, true)
@@ -498,6 +525,7 @@ export function AISearchView() {
           const found = collectedForSource
           setProgress((current) => current.map((source) => source.id === src ? { ...source, found } : source))
           appendLog(`  получено ${items.length}, добавлено ${added}, в CRM ${skippedCrm}, повторы ${duplicates}${noWebsite ? `, с сайтом ${skippedSite}` : ""}${unknownWebsite ? `, сайт не удалось проверить ${unknownWebsite}` : ""} (итого ${collectedForSource}/${target})`)
+          if (typeof data.warning === "string") appendLog(`  ${data.warning}`, true)
           if (collectedForSource >= target) break
           const validOffset = src === "vk"
             ? data.nextOffset >= offset + items.length && data.nextOffset <= offset + limit
@@ -600,8 +628,10 @@ export function AISearchView() {
             viber: r.viber || null,
             max: r.max || null,
             other_socials: r.other || null,
-            description: r.category || null,
+            description: r.description || r.category || null,
             observations: [
+              r.listingTitle ? `Объявление Авито: ${r.listingTitle}` : "",
+              r.price ? `Цена в объявлении: ${r.price}` : "",
               r.address ? `Адрес: ${r.address}` : "",
               r.rating ? `Рейтинг: ${r.rating}` : "",
               r.reviewCount ? `Отзывов: ${r.reviewCount}` : "",
@@ -661,6 +691,9 @@ export function AISearchView() {
       ["Долгота", (r) => r.longitude],
       ["Источник контактов", (r) => r.contactSource],
       ["Категория", (r) => r.category],
+      ["Название объявления", (r) => r.listingTitle],
+      ["Описание объявления", (r) => r.description],
+      ["Цена в объявлении", (r) => r.price],
       ["Источник", (r) => r.source],
       ["Ссылка", (r) => r.url],
     ]
@@ -682,7 +715,7 @@ export function AISearchView() {
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
         title="Поиск компаний"
-        description="Поиск компаний на картах и во ВКонтакте через локальный парсер"
+        description="Поиск компаний на картах, во ВКонтакте и на Авито через локальный парсер"
       />
 
       <div className="space-y-5">
@@ -794,10 +827,14 @@ export function AISearchView() {
                 Google Maps
               </label>
             </TabsContent>
-            <TabsContent value="social">
+            <TabsContent value="social" className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <label className="flex items-center gap-2">
                 <Checkbox checked={useVk} onCheckedChange={(v) => setUseVk(v === true)} disabled={running} />
                 ВК
+              </label>
+              <label className="flex items-center gap-2">
+                <Checkbox checked={useAvito} onCheckedChange={(v) => setUseAvito(v === true)} disabled={running} />
+                Авито
               </label>
             </TabsContent>
           </Tabs>
@@ -975,7 +1012,7 @@ export function AISearchView() {
                     ...splitv(r.email).map((email) => ({ type: "text" as const, text: email })),
                     ...SOCIAL_LABELS.flatMap(([f, label]) => splitv(r[f]).map((u) => {
                       const href = f === "viber" ? companyContactHref("viber", u) : toHref(u)
-                      return href ? { type: "link" as const, text: label, href } : { type: "text" as const, text: u }
+                      return href ? { type: "link" as const, text: f === "other" && avitoListingId(href) ? "Авито" : label, href } : { type: "text" as const, text: u }
                     })),
                   ]
                   const mapLinks: Array<[string, string]> = []
@@ -998,6 +1035,9 @@ export function AISearchView() {
                             {r.name}
                           </a>
                         ) : r.name}
+                        {r.listingTitle && r.listingTitle !== r.name && (
+                          <div className="text-xs font-normal text-muted-foreground">{r.listingTitle}</div>
+                        )}
                       </td>
                       <td className="px-4 py-2.5">{r.niche || "—"}</td>
                       <td className="px-4 py-2.5">{r.city || "—"}</td>
