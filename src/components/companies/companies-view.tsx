@@ -40,6 +40,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog"
 import { COMPANY_STATUSES, DEMO_STATUSES, PAID_STATUSES, STATUS_MAP, type CompanyStatus } from "@/lib/constants"
 import { useChangeStatus, useCompanies, useDeleteCompanies } from "@/lib/data/companies"
 import { COMPANY_FIELDS, displayValue } from "@/lib/company-fields"
+import { companyMapLinks } from "@/lib/company-maps"
 import { exportCSV, exportXLSX, stamp, type Row } from "@/lib/export"
 import { BulkCompanyMapsDownload } from "./company-maps-download"
 import { useLocalStorage } from "@/lib/use-local-storage"
@@ -70,8 +71,14 @@ const SCORE_OPTIONS = [
   { value: "none", label: "Без оценки" },
 ]
 
-function toRows(list: Company[]): Row[] {
-  return list.map((c) => Object.fromEntries(COMPANY_FIELDS.map((f) => [f.label, displayValue(c, f)])))
+function toRows(list: Company[], kind: "csv" | "xlsx"): Row[] {
+  return list.map((company) => {
+    const row = Object.fromEntries(COMPANY_FIELDS.map((field) => [field.label, displayValue(company, field)]))
+    if (kind === "csv") {
+      row["Карты"] = companyMapLinks(company).map(({ href }) => href).join("; ")
+    }
+    return row
+  })
 }
 
 function replaceListParams(params: URLSearchParams) {
@@ -165,8 +172,9 @@ export function CompaniesView() {
     if (list.length === 0) return toast.error("Нет данных для экспорта")
     const name = `vanto-companies_${stamp()}`
     try {
-      if (kind === "csv") exportCSV(toRows(list), name)
-      else await exportXLSX([{ name: "Компании", rows: toRows(list) }], name)
+      const rows = toRows(list, kind)
+      if (kind === "csv") exportCSV(rows, name)
+      else await exportXLSX([{ name: "Компании", rows }], name)
       toast.success(`Экспортировано компаний: ${list.length}`)
     } catch (e) {
       toast.error("Ошибка экспорта", { description: e instanceof Error ? e.message : undefined })
