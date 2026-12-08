@@ -485,11 +485,15 @@ export function AISearchView() {
       )
       let collectedForSource = 0
       let failedQueries = 0
+      let avitoBlocked = false
       let hitLegacyLimit = false
       let qi = 0
       let offset = 0
       const batchSize = collect ? 5 : 15
       let legacyLimit: number | undefined
+      if (src === "avito") {
+        appendLog("[Авито] Если в Chrome появится проверка безопасности, пройдите её в открытой вкладке.")
+      }
       while (!signal.aborted && collectedForSource < target && qi < tasks.length) {
         const { query, district } = tasks[qi]
         const limit = legacyLimit ?? Math.min(batchSize, target - collectedForSource)
@@ -513,6 +517,7 @@ export function AISearchView() {
           }
           if (data?.code === "SOURCE_BLOCKED" && typeof data.error === "string") {
             failedQueries += 1
+            avitoBlocked = src === "avito"
             appendLog(`  ошибка: ${data.error}`, true)
             break
           }
@@ -526,6 +531,11 @@ export function AISearchView() {
           setProgress((current) => current.map((source) => source.id === src ? { ...source, found } : source))
           appendLog(`  получено ${items.length}, добавлено ${added}, в CRM ${skippedCrm}, повторы ${duplicates}${noWebsite ? `, с сайтом ${skippedSite}` : ""}${unknownWebsite ? `, сайт не удалось проверить ${unknownWebsite}` : ""} (итого ${collectedForSource}/${target})`)
           if (typeof data.warning === "string") appendLog(`  ${data.warning}`, true)
+          if (src === "avito" && data.code === "SOURCE_BLOCKED") {
+            avitoBlocked = true
+            failedQueries += 1
+            break
+          }
           if (collectedForSource >= target) break
           const validOffset = src === "vk"
             ? data.nextOffset >= offset + items.length && data.nextOffset <= offset + limit
@@ -556,12 +566,14 @@ export function AISearchView() {
         offset = 0
         legacyLimit = undefined
       }
-      await closeSource()
+      if (!avitoBlocked) await closeSource()
       if (signal.aborted) return
       run.close = undefined
       const shortfall = collectedForSource < target
       hasShortfall ||= shortfall
-      const reason = failedQueries
+      const reason = avitoBlocked
+        ? "поиск приостановлен Авито"
+        : failedQueries
         ? `запросы с ошибками: ${failedQueries}`
         : hitLegacyLimit ? "достигнут лимит версии парсера" : "доступные карточки по запросам закончились"
       appendLog(`[${srcLabel}] собрано: ${collectedForSource}/${target}${shortfall ? ` (${reason})` : ""}`, shortfall)
