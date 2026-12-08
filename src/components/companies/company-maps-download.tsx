@@ -31,12 +31,16 @@ function companyExportLinks(company: Company): ExportLink[] {
   return []
 }
 
-function saveHtml(company: Company, link: ExportLink, blob: Blob) {
+function htmlFilename(company: Company, link: ExportLink) {
+  const name = company.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_").trim().slice(0, 100)
+  return `${name || "Компания"}-${company.number}-${link.source}.html`
+}
+
+function saveDownload(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement("a")
-  const name = company.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_").trim().slice(0, 100)
   anchor.href = url
-  anchor.download = `${name || "Компания"}-${company.number}-${link.source}.html`
+  anchor.download = filename
   document.body.append(anchor)
   anchor.click()
   anchor.remove()
@@ -73,10 +77,12 @@ function useMapsDownload() {
     }
 
     running.current = true
+    setProgress(`0/${jobs.length}`)
     let completed = 0
-    let interrupted = ""
     const failed: string[] = []
     try {
+      const zip = entries.length > 1 ? await import("@zip.js/zip.js") : null
+      const archive = zip && new zip.ZipWriter(new zip.BlobWriter("application/zip"), { level: 0, useWebWorkers: false })
       for (const [index, { company, link }] of jobs.entries()) {
         setProgress(`${index + 1}/${jobs.length}`)
         try {
@@ -87,11 +93,14 @@ function useMapsDownload() {
             signal: AbortSignal.timeout(link.source === "vk" ? 315_000 : 100_000),
           })
           if (response.status === 404) {
-            interrupted = "Запустите обновлённый парсер, чтобы скачать данные"
-            break
+            failed.push(`${company.name} — выгрузка недоступна на сервере парсера (HTTP 404)`)
+            continue
           }
           if (response.ok && response.headers.get("content-type")?.startsWith("text/html")) {
-            saveHtml(company, link, await response.blob())
+            const blob = await response.blob()
+            const filename = htmlFilename(company, link)
+            if (archive && zip) await archive.add(filename, new zip.BlobReader(blob))
+            else saveDownload(filename, blob)
             completed++
           } else {
             const result = await response.json().catch(() => null)
@@ -100,21 +109,26 @@ function useMapsDownload() {
         } catch (error) {
           if (error instanceof DOMException && error.name === "TimeoutError") {
             failed.push(`${company.name} — превышено время ожидания`)
-            continue
+          } else {
+            failed.push(`${company.name} — ${error instanceof TypeError ? "нет связи с локальным парсером" : "не удалось сохранить HTML"}`)
           }
-          interrupted = "Запустите локальный парсер и попробуйте снова"
-          break
         }
       }
-      if (interrupted) toast.info(interrupted, notice)
-      if (completed) toast.success(`Файлов передано браузеру: ${completed}`, notice)
+      if (archive) {
+        setProgress("ZIP")
+        const blob = await archive.close()
+        if (completed) saveDownload("Данные компаний.zip", blob)
+      }
+      if (completed) toast.success(archive ? `HTML в архиве: ${completed} из ${entries.length}` : "HTML передан браузеру", notice)
       if (failed.length) {
         toast.error(`Не удалось выгрузить: ${failed.length}`, {
           ...notice,
           description: <ul className="max-h-40 list-disc overflow-auto break-words pl-4">{failed.map((message, i) => <li key={i}>{message}</li>)}</ul>,
-          duration: failed.length > 1 ? Infinity : 8000,
+          duration: entries.length > 1 ? Infinity : 8000,
         })
       }
+    } catch {
+      toast.error("Не удалось подготовить ZIP с данными компаний", notice)
     } finally {
       running.current = false
       setProgress("")
