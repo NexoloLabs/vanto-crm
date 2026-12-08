@@ -84,7 +84,7 @@ function useMapsDownload() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ source: link.source, url: link.href }),
-            signal: AbortSignal.timeout(100_000),
+            signal: AbortSignal.timeout(link.source === "vk" ? 315_000 : 100_000),
           })
           if (response.status === 404) {
             interrupted = "Запустите обновлённый парсер, чтобы скачать данные"
