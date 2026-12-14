@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { CRM_NAME } from "@/lib/brand"
 import { redirect } from "next/navigation"
 import { BarChart3, Bot, KanbanSquare, ShieldCheck } from "lucide-react"
 import { PandaLogo } from "@/components/brand/panda-logo"
@@ -30,7 +31,7 @@ export default async function LoginPage(props: PageProps<"/login">) {
           <div className="grid size-20 place-items-center rounded-3xl bg-card ring-1 ring-border shadow-(--shadow-float)">
             <PandaLogo className="size-14" />
           </div>
-          <h1 className="mt-5 text-2xl font-bold tracking-tight text-navy">Vanto CRM</h1>
+          <h1 className="mt-5 text-2xl font-bold tracking-tight text-navy">{CRM_NAME}</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
             Войдите, чтобы продолжить работу с клиентами
           </p>

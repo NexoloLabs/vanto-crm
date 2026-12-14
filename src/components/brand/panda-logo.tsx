@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils"
+import { CRM_NAME } from "@/lib/brand"
 
-/** Логотип Vanto CRM — чёрно-белая панда */
+/** Логотип CRM — чёрно-белая панда */
 export function PandaLogo({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className={cn("size-9", className)} role="img" aria-label="Vanto CRM">
+    <svg viewBox="0 0 64 64" className={cn("size-9", className)} role="img" aria-label={CRM_NAME}>
       <circle cx="14" cy="15" r="9" fill="#111322" />
       <circle cx="50" cy="15" r="9" fill="#111322" />
       <circle cx="14" cy="15" r="4" fill="#3a3f57" />
@@ -29,7 +30,7 @@ export function VantoBrand({ className, compact }: { className?: string; compact
       </div>
       {!compact && (
         <div className="leading-tight">
-          <div className="text-[15px] font-bold tracking-tight text-navy">Vanto CRM</div>
+          <div className="text-[15px] font-bold tracking-tight text-navy">{CRM_NAME}</div>
           <div className="text-[11px] text-muted-foreground">Продажи цифровых решений</div>
         </div>
       )}

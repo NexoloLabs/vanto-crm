@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { CRM_NAME } from "@/lib/brand"
 import Link from "next/link"
 import { ShieldAlert } from "lucide-react"
 import { PandaLogo } from "@/components/brand/panda-logo"
@@ -9,7 +10,7 @@ export const metadata: Metadata = { title: "Ошибка входа" }
 const MESSAGES: Record<string, { title: string; text: string }> = {
   not_allowed: {
     title: "Доступ запрещён",
-    text: "Этот Google-аккаунт не имеет доступа к Vanto CRM. Войти могут только два разрешённых пользователя. Обратитесь к администратору.",
+    text: "Этот Google-аккаунт не имеет доступа к " + CRM_NAME + ". Войти могут только два разрешённых пользователя. Обратитесь к администратору.",
   },
   oauth: { title: "Ошибка Google", text: "Google вернул ошибку при входе. Попробуйте ещё раз." },
   no_code: { title: "Неверная ссылка входа", text: "Ссылка для входа устарела или повреждена. Начните вход заново." },
@@ -35,7 +36,7 @@ export default async function AuthErrorPage(props: PageProps<"/auth/error">) {
       <div className="vanto-card animate-fade-up w-full max-w-[440px] p-8 text-center">
         <div className="mx-auto flex w-fit items-center gap-2">
           <PandaLogo className="size-10" />
-          <span className="text-lg font-bold text-navy">Vanto CRM</span>
+          <span className="text-lg font-bold text-navy">{CRM_NAME}</span>
         </div>
         <div className="mx-auto mt-6 grid size-14 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
           <ShieldAlert className="size-7" />

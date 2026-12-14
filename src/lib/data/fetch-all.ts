@@ -21,6 +21,7 @@ export function unwrap<T>(res: { data: T | null; error: PostgrestError | null })
 
 export function translateError(error: { message: string; code?: string }) {
   const m = error.message
+  if (m === "Vanto CRM поддерживает не более двух активных пользователей") return "Максимум два активных пользователя"
   if (error.code === "42501" || /row-level security/i.test(m)) return "Недостаточно прав для этого действия"
   if (error.code === "23505") return "Такая запись уже существует"
   if (error.code === "23503") return "Связанная запись не найдена"

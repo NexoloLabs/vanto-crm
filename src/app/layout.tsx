@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
+import { CRM_NAME } from "@/lib/brand"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ThemeProvider, themeScript } from "@/components/providers/theme-provider"
 import { AppToaster } from "@/components/providers/app-toaster"
@@ -11,8 +12,9 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: { default: "Vanto CRM", template: "%s · Vanto CRM" },
-  description: "Vanto CRM — CRM для продажи цифровых решений малому бизнесу",
+  title: { default: CRM_NAME, template: "%s · " + CRM_NAME },
+  applicationName: CRM_NAME,
+  description: CRM_NAME + " — CRM для продажи цифровых решений малому бизнесу",
   robots: { index: false, follow: false },
 }
 
