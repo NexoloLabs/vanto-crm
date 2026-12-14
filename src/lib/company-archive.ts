@@ -7,6 +7,8 @@ type Result = {
   saved?: { path: string; raw?: string; text: string; resolved: string }
 }
 
+export const companyLabel = (company: Company) => String(company.number) + " — " + company.name
+
 export type Download = { filename: string; count: number; total: number; issues: string[]; blob?: Blob }
 
 const html = (value: string) => value.replace(/[&<>"']/g, (c) =>
@@ -33,7 +35,7 @@ function report(company: Company, results: Result[]) {
     html(company.city?.trim() || "Без города") + "</p><p>Выгрузка: " + new Date().toISOString() + " · Получено источников: " +
     results.filter(r => r.saved).length + " из " + results.length + "</p>" +
     (results.some(r => r.link.source === "website") ?
-      "<p>Сайты: текст и метаданные исходной страницы без запуска JavaScript. Для карт и VK сохранены доступные разделы.</p>" : "") +
+      "<p>Ниже — извлечённые сведения и ссылки на сохранённые снимки. Интерактивность сайтов офлайн отключена.</p>" : "") +
     (sections.join("") || '<p class="issue">В CRM нет ссылок на карты, VK или сайт.</p>') + "</main></body></html>"
 }
 
@@ -43,13 +45,38 @@ const emptyError = "Источник не вернул данные компан
 const errorPage = /^(?:(?:http(?: error)?\s+|ошибка\s+)?[45]\d{2}(?:\s*[:\-–—]?\s*(?:not found|forbidden|unauthorized|access denied|bad gateway|service unavailable|internal server error|gateway time[- ]?out|страница не найдена|ошибка сервера))?|not found|access denied|forbidden|service unavailable|just a moment[.…]*|captcha|проверка безопасности|доступ (?:запрещ[её]н|ограничен)|страница (?:не найдена|недоступна))[.!…]*$/i
 const jsPlaceholder = /^(?:you need to enable javascript to run this app\.?|(?:please )?enable javascript(?: and cookies)? to continue\.?|включите javascript(?: для продолжения)?\.?|(?:загрузка|loading)[.…]*)$/i
 
-async function sourceText(form: FormData, snapshot: Blob, website: boolean) {
+type WebsitePackage = { visual: boolean; assets: { path: string; data: Blob }[] }
+
+function websitePackage(form: FormData): WebsitePackage | null {
+  const field = form.get("websiteFiles")
+  if (field == null) return null // v2.x parsers send one HTML and optionally a .txt
+  if (typeof field !== "string" || field.length > 10_000) throw new Error("Повреждён список файлов сайта.")
+  const data = JSON.parse(field) as { names?: unknown; visual?: boolean }
+  if (!Array.isArray(data?.names) || data.names.length > 180) throw new Error("Повреждён список файлов сайта.")
+  let size = 0
+  const names = new Set<string>()
+  const assets = data.names.map(name => {
+    if (typeof name !== "string" || !/^\d{3}\.(css|png|jpg|gif|webp|avif|bmp|svg|ico|woff2?|ttf|otf)$/.test(name) || names.has(name)) {
+      throw new Error("Недопустимое имя файла сайта.")
+    }
+    names.add(name)
+    const blob = form.get("asset-" + name)
+    if (!(blob instanceof Blob) || (size += blob.size) > 68 * 1024 * 1024) throw new Error("Отсутствует файл сайта или превышен лимит архивирования.")
+    return { path: "index_files/" + name, data: blob }
+  })
+  return { visual: data.visual === true, assets }
+}
+
+async function sourceText(form: FormData, snapshot: Blob, website: boolean, pack: WebsitePackage | null) {
   const field = form.get("text")
-  if (typeof field !== "string" || !field.trim()) throw new Error(emptyError)
+  if (typeof field !== "string" || !field.trim()) {
+    if (pack?.visual) return ""
+    throw new Error(emptyError)
+  }
   const lines = field.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean)
   const first = lines[0]
   if (errorPage.test(first)) throw new Error("Вместо данных источник вернул страницу ошибки или проверки доступа.")
-  if (website) {
+  if (website && !pack) {
     const visible = lines.filter(line => !jsPlaceholder.test(line))
     // The existing parser's safe website snapshot always starts with this
     // generated title. Title-only shells are not a successful data export.
@@ -61,7 +88,7 @@ async function sourceText(form: FormData, snapshot: Blob, website: boolean) {
 }
 
 export async function fetchSource(endpoint: string, link: ExportLink) {
-  const time = link.source === "vk" ? 315_000 : link.source === "website" ? 35_000 : 100_000
+  const time = link.source === "vk" ? 315_000 : link.source === "website" ? 68_000 : 100_000
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -104,9 +131,11 @@ async function collect(endpoint: string, links: ExportLink[], save: (path: strin
         if (!(snapshot instanceof Blob) || !snapshot.size || !/^text\/html(?:;|$)/i.test(snapshot.type)) {
           throw new Error("Парсер не вернул снимок HTML.")
         }
-        const text = await sourceText(form, snapshot, row.link.source === "website")
+        const website = row.link.source === "website"
+        const pack = website ? websitePackage(form) : null
+        const text = await sourceText(form, snapshot, website, pack)
         const stem = String(rows.indexOf(row) + 1).padStart(2, "0") + "-" + row.link.source
-        const path = stem + ".html"
+        const path = pack ? stem + "/index.html" : stem + ".html"
         const raw = original instanceof Blob && original.size ? stem + ".raw.html.txt" : undefined
         await save(path, snapshot)
         row.saved = { path, text, resolved: String(form.get("resolved") || "") }
@@ -114,7 +143,9 @@ async function collect(endpoint: string, links: ExportLink[], save: (path: strin
         if (raw && original instanceof Blob) {
           await save(raw, original)
           row.saved.raw = raw
-        } else if (row.link.source === "website") row.issue = "Не получен исходный HTML."
+        } else if (pack) {
+          for (const asset of pack.assets) await save(stem + "/" + asset.path, asset.data)
+        } else if (website) row.issue = "Не получен исходный HTML."
       } catch (error) {
         row.issue = failure(error)
       } finally {
@@ -126,9 +157,12 @@ async function collect(endpoint: string, links: ExportLink[], save: (path: strin
   return rows
 }
 
-export async function downloadGroups(companies: Company[], endpoint: string, progress: (value: string) => void, receive: (result: Download) => void) {
-  const zip = await import("@zip.js/zip.js")
+export async function downloadGroups(
+  companies: Company[], endpoint: string, progress: (value: string) => void, receive: (result: Download) => void,
+  only?: ExportLink,
+) {
   const groups = exportGroups(companies)
+  const zip = await import("@zip.js/zip.js")
   for (const [i, { filename, entries }] of groups.entries()) {
     const issues: string[] = []
     const group = "Группа " + (i + 1) + "/" + groups.length
@@ -140,12 +174,12 @@ export async function downloadGroups(companies: Company[], endpoint: string, pro
         const label = group + " · компания " + (j + 1) + "/" + total
         let finished = 0
         progress(label)
-        const rows = await collect(endpoint, links, async (path, data) => {
+        const rows = await collect(endpoint, only ? [only] : links, async (path, data) => {
           writer ??= new zip.ZipWriter(new zip.BlobWriter("application/zip"), { level: 0, useWebWorkers: false })
           await writer.add(folder + "/" + path, new zip.BlobReader(data))
-        }, () => progress(label + " · источники " + (++finished) + "/" + links.length))
-        if (!rows.length) issues.push(folder + ": нет ссылок на карты, VK или сайт.")
-        for (const { link, issue } of rows) if (issue) issues.push(folder + " · " + link.name + ": " + issue)
+        }, () => progress(label + " · источники " + (++finished) + "/" + (only ? 1 : links.length)))
+        if (!rows.length) issues.push(companyLabel(company) + ": нет ссылок на карты, VK или сайт.")
+        for (const { link, issue } of rows) if (issue) issues.push(companyLabel(company) + " · " + link.name + ": " + issue)
         if (!rows.some(row => row.saved)) continue
         await writer!.add(folder + "/Отчёт.html", new zip.TextReader(report(company, rows)))
         count++
@@ -159,7 +193,10 @@ export async function downloadGroups(companies: Company[], endpoint: string, pro
       progress(group + " · упаковка")
       receive({ filename, count, total, issues, blob: await writer.close() })
     } catch {
-      receive({ filename, count: 0, total, issues: [...issues, "Не удалось собрать архив."] })
+      receive({ filename, count: 0, total, issues: [
+        ...entries.map(({company}) => companyLabel(company) + ": не удалось собрать архив."),
+        ...issues,
+      ] })
     }
   }
 }

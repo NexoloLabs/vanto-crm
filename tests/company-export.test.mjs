@@ -162,3 +162,68 @@ test("Не создаёт пустые папки, смешанная групп
   assert.equal(empty.length, 2)
   assert.ok(empty.every(result => !result.blob && !result.count && result.issues.length))
 })
+
+test("Два сайта: каждый настоящий HTML и бинарные ресурсы в отдельном каталоге", async t => {
+  t.mock.method(globalThis, "fetch", async (_endpoint, options) => {
+    const {url} = JSON.parse(options.body)
+    const form = new FormData()
+    form.set("snapshot", new Blob(['<html><img src="index_files/001.png"></html>'], {type:"text/html"}), "snapshot.html")
+    form.set("websiteFiles", JSON.stringify({names:["001.png","002.css"],visual:true}))
+    form.set("asset-001.png", new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], {type:"image/png"}))
+    form.set("asset-002.css", new Blob(["h1{color:#000}"], {type:"text/css"}))
+    form.set("text", url.includes("photo") ? "" : "Информация о компании.")
+    form.set("resolved", url)
+    form.set("warning", "")
+    return new Response(form)
+  })
+  const results=[]
+  await downloadGroups([company(18,{website:"visual.example;photo.example"})], "https://local.invalid", () => {}, result => results.push(result))
+  assert.equal(results.length,1)
+  assert.equal(results[0].count,1)
+  assert.equal(results[0].issues.length,0)
+  const reader=new ZipReader(new BlobReader(results[0].blob))
+  const files=await reader.getEntries()
+  assert.equal(files.length,7)
+  const all=files.map(f=>f.filename)
+  for(const root of ["01-website","02-website"]){
+    for(const file of ["index.html","index_files/001.png","index_files/002.css"]){
+      assert.ok(all.includes("18 — Мастерская/"+root+"/"+file))
+    }
+  }
+  const meta=await files.find(f=>f.filename.endsWith("/Отчёт.html")).getData(new TextWriter())
+  assert.match(meta,/href="01-website\/index.html"/)
+  assert.match(meta,/href="02-website\/index.html"/)
+  assert.ok(all.every(f=>!f.endsWith(".raw.html.txt")))
+  await reader.close()
+})
+
+test("У пропущенных компаний сохраняются точный номер, исходное название и причина", async t => {
+  t.mock.method(globalThis, "fetch", async (_endpoint, options) => {
+    const {url}=JSON.parse(options.body)
+    if(url.includes("offline")) throw new TypeError("Failed to fetch")
+    const form=new FormData()
+    form.set("snapshot",new Blob(["<h1>Профиль</h1>"],{type:"text/html"}),"snapshot.html")
+    form.set("text","Доступны часы работы и информация об услугах.")
+    if(url.includes("malformed"))form.set("websiteFiles",JSON.stringify({names:["../index.html"]}))
+    else {
+      form.set("websiteFiles", JSON.stringify({names:[]}))
+      form.set("warning", "Не удалось сохранить одну из фотографий.")
+    }
+    return new Response(form)
+  })
+  const fullName = "Фирма «Гейт / <отдел>» " + "длинное название ".repeat(9)
+  const results=[]
+  await downloadGroups([
+    company(855,{name:fullName, website:"offline.example"}),
+    company(856,{name:"Клиника «Лапы & хвост»",niche:"Ветеринария"}),
+    company(857,{name:"Сервис / Архив",website:"malformed.example"}),
+    company(858,{name:"Сервис Север",website:"party.example"}),
+  ],"https://local.invalid", () => {}, result=>results.push(result))
+  const good=results.find(r=>r.blob)
+  assert.deepEqual([good.count,good.total],[1,3])
+  assert.ok(good.issues.some(message=>message.includes("855 — "+fullName) && message.includes("Нет связи")))
+  assert.ok(good.issues.some(message=>message.includes("857 — Сервис / Архив") && message.includes("Недопустимое имя")))
+  assert.ok(good.issues.some(message=>message.includes("858 — Сервис Север") && message.includes("фотографий")))
+  const failed=results.find(r=>!r.blob)
+  assert.ok(failed.issues.some(message=>message.includes("856 — Клиника «Лапы & хвост»") && message.includes("нет ссылок")))
+})

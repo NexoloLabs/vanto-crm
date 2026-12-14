@@ -5,8 +5,8 @@ import { Download, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { companyExportLinks, part, type ExportLink } from "@/lib/company-export"
-import { downloadGroups, failure, fetchSource, type Download as Archive } from "@/lib/company-archive"
+import { companyExportLinks, exportGroups, part, type ExportLink } from "@/lib/company-export"
+import { companyLabel, downloadGroups, failure, fetchSource, type Download as Archive } from "@/lib/company-archive"
 import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/lib/parser-endpoint"
 import type { Company } from "@/lib/types"
 import { useLocalStorage } from "@/lib/use-local-storage"
@@ -42,7 +42,7 @@ function showDownloads(files: Ready[]) {
           <div className="mt-2" key={file.filename}>
             {file.url ? <a className="font-medium underline" href={file.url} download={file.filename}>{file.filename}</a> : file.filename}
             {file.url ? " · компаний в архиве: " + file.count + " из " + file.total : " · архив не создан"}
-            {file.issues.length > 0 && <details>
+            {file.issues.length > 0 && <details open>
               <summary className="cursor-pointer">Замечания: {file.issues.length}</summary>
               <ul className="mt-1 list-disc pl-4">{file.issues.map((message, i) => <li key={i}>{message}</li>)}</ul>
             </details>}
@@ -56,6 +56,13 @@ function showDownloads(files: Ready[]) {
   })
 }
 
+function showCannotDownload(companies: Company[], issue: string) {
+  showDownloads(exportGroups(companies).map(({ filename, entries }) => ({
+    filename, count: 0, total: entries.length,
+    issues: entries.map(({company}) => companyLabel(company) + ": " + issue),
+  })))
+}
+
 function useDownload() {
   const [address] = useLocalStorage(PARSER_ADDRESS_KEY, DEFAULT_PARSER_ADDRESS)
   const [progress, setProgress] = useState("")
@@ -63,9 +70,10 @@ function useDownload() {
 
   async function download(companies: Company[], single?: ExportLink) {
     if (running.current || !companies.length) return
-    const endpoint = parserEndpoint(address, single ? "export-card" : "export-source")
+    const oldHtml = single && single.source !== "website" ? single : undefined
+    const endpoint = parserEndpoint(address, oldHtml ? "export-card" : "export-source")
     if (!endpoint) {
-      toast.info("Проверьте адрес парсера в «Настройки → Подключения»", notice)
+      showCannotDownload(companies, "Проверьте адрес парсера в «Настройки → Подключения».")
       return
     }
 
@@ -73,12 +81,12 @@ function useDownload() {
     setProgress("Подготовка…")
     const ready: Ready[] = []
     try {
-      if (single) {
-        const response = await fetchSource(endpoint, single)
+      if (oldHtml) {
+        const response = await fetchSource(endpoint, oldHtml)
         if (!response.headers.get("content-type")?.startsWith("text/html")) throw new Error("Парсер не вернул HTML.")
         const url = URL.createObjectURL(await response.blob())
         const company = companies[0]
-        save(part(company.name, "Компания") + "-" + company.number + "-" + single.source + ".html", url)
+        save(part(company.name, "Компания") + "-" + company.number + "-" + oldHtml.source + ".html", url)
         window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
         toast.success("HTML передан браузеру", notice)
       } else {
@@ -86,10 +94,10 @@ function useDownload() {
           const url = blob ? URL.createObjectURL(blob) : undefined
           ready.push({ filename, count, total, issues, url })
           if (url) save(filename, url)
-        })
+        }, single)
       }
     } catch (error) {
-      toast.error(failure(error), notice)
+      showCannotDownload(companies, failure(error))
     } finally {
       if (ready.length) showDownloads(ready)
       running.current = false
@@ -112,7 +120,7 @@ export function CompanyMapsDownload({ company }: { company: Company }) {
         <DropdownMenuItem onClick={() => void download([company])}>Все источники (ZIP)</DropdownMenuItem>
         {links.map((link, index) => (
           <DropdownMenuItem key={link.href} title={link.href} onClick={() => void download([company], link)}>
-            {index + 1}. {link.name} (HTML)
+            {index + 1}. {link.name} {link.source === "website" ? "(HTML и ресурсы, ZIP)" : "(HTML)"}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
