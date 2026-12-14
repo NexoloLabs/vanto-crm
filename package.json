@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:company-export": "tsc --target es2022 --module commonjs --moduleResolution node --outDir .next/export-tests --skipLibCheck --esModuleInterop src/lib/company-archive.ts && node --test tests/company-export.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
