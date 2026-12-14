@@ -7,7 +7,7 @@ type Result = {
   saved?: { path: string; raw?: string; text: string; resolved: string }
 }
 
-export type Download = { filename: string; count: number; issues: string[]; blob?: Blob }
+export type Download = { filename: string; count: number; total: number; issues: string[]; blob?: Blob }
 
 const html = (value: string) => value.replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
@@ -37,7 +37,28 @@ function report(company: Company, results: Result[]) {
     (sections.join("") || '<p class="issue">В CRM нет ссылок на карты, VK или сайт.</p>') + "</main></body></html>"
 }
 
-const connection = "Нет связи с парсером. Проверьте запуск и разрешённый адрес CRM (configure.cmd)."
+const connection = "Нет связи с парсером. Проверьте запуск, адрес в «Настройки → Подключения» и разрешение локальной сети для CRM."
+
+const emptyError = "Источник не вернул данные компании."
+const errorPage = /^(?:(?:http(?: error)?\s+|ошибка\s+)?[45]\d{2}(?:\s*[:\-–—]?\s*(?:not found|forbidden|unauthorized|access denied|bad gateway|service unavailable|internal server error|gateway time[- ]?out|страница не найдена|ошибка сервера))?|not found|access denied|forbidden|service unavailable|just a moment[.…]*|captcha|проверка безопасности|доступ (?:запрещ[её]н|ограничен)|страница (?:не найдена|недоступна))[.!…]*$/i
+const jsPlaceholder = /^(?:you need to enable javascript to run this app\.?|(?:please )?enable javascript(?: and cookies)? to continue\.?|включите javascript(?: для продолжения)?\.?|(?:загрузка|loading)[.…]*)$/i
+
+async function sourceText(form: FormData, snapshot: Blob, website: boolean) {
+  const field = form.get("text")
+  if (typeof field !== "string" || !field.trim()) throw new Error(emptyError)
+  const lines = field.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  const first = lines[0]
+  if (errorPage.test(first)) throw new Error("Вместо данных источник вернул страницу ошибки или проверки доступа.")
+  if (website) {
+    const visible = lines.filter(line => !jsPlaceholder.test(line))
+    // The existing parser's safe website snapshot always starts with this
+    // generated title. Title-only shells are not a successful data export.
+    if (!visible.length || (visible.length === 1 && (await snapshot.text()).includes("<h1>" + html(visible[0]) + "</h1>"))) {
+      throw new Error("В HTML сайта нет данных компании (только заголовок или оболочка страницы).")
+    }
+  }
+  return field.trim()
+}
 
 export async function fetchSource(endpoint: string, link: ExportLink) {
   const time = link.source === "vk" ? 315_000 : link.source === "website" ? 35_000 : 100_000
@@ -80,12 +101,15 @@ async function collect(endpoint: string, links: ExportLink[], save: (path: strin
         }
         const form = await response.formData()
         const snapshot = form.get("snapshot"), original = form.get("original")
-        if (!(snapshot instanceof Blob) || !snapshot.size) throw new Error("Парсер не вернул HTML.")
+        if (!(snapshot instanceof Blob) || !snapshot.size || !/^text\/html(?:;|$)/i.test(snapshot.type)) {
+          throw new Error("Парсер не вернул снимок HTML.")
+        }
+        const text = await sourceText(form, snapshot, row.link.source === "website")
         const stem = String(rows.indexOf(row) + 1).padStart(2, "0") + "-" + row.link.source
         const path = stem + ".html"
-        const raw = original instanceof Blob ? stem + ".raw.html.txt" : undefined
+        const raw = original instanceof Blob && original.size ? stem + ".raw.html.txt" : undefined
         await save(path, snapshot)
-        row.saved = { path, text: String(form.get("text") || ""), resolved: String(form.get("resolved") || "") }
+        row.saved = { path, text, resolved: String(form.get("resolved") || "") }
         row.issue = String(form.get("warning") || "") || undefined
         if (raw && original instanceof Blob) {
           await save(raw, original)
@@ -107,24 +131,35 @@ export async function downloadGroups(companies: Company[], endpoint: string, pro
   const groups = exportGroups(companies)
   for (const [i, { filename, entries }] of groups.entries()) {
     const issues: string[] = []
-    const group = "ZIP " + (i + 1) + "/" + groups.length
+    const group = "Группа " + (i + 1) + "/" + groups.length
+    const total = entries.length
+    let writer: import("@zip.js/zip.js").ZipWriter<Blob> | undefined
+    let count = 0
     try {
-      const writer = new zip.ZipWriter(new zip.BlobWriter("application/zip"), { level: 0, useWebWorkers: false })
       for (const [j, { folder, company, links }] of entries.entries()) {
-        const label = group + " · компания " + (j + 1) + "/" + entries.length
+        const label = group + " · компания " + (j + 1) + "/" + total
         let finished = 0
         progress(label)
         const rows = await collect(endpoint, links, async (path, data) => {
+          writer ??= new zip.ZipWriter(new zip.BlobWriter("application/zip"), { level: 0, useWebWorkers: false })
           await writer.add(folder + "/" + path, new zip.BlobReader(data))
         }, () => progress(label + " · источники " + (++finished) + "/" + links.length))
         if (!rows.length) issues.push(folder + ": нет ссылок на карты, VK или сайт.")
         for (const { link, issue } of rows) if (issue) issues.push(folder + " · " + link.name + ": " + issue)
-        await writer.add(folder + "/Отчёт.html", new zip.TextReader(report(company, rows)))
+        if (!rows.some(row => row.saved)) continue
+        await writer!.add(folder + "/Отчёт.html", new zip.TextReader(report(company, rows)))
+        count++
+      }
+      if (!count || !writer) {
+        // A writer can exist if writing a file threw, but don't download it.
+        await writer?.close().catch(() => undefined)
+        receive({ filename, count: 0, total, issues })
+        continue
       }
       progress(group + " · упаковка")
-      receive({ filename, count: entries.length, issues, blob: await writer.close() })
+      receive({ filename, count, total, issues, blob: await writer.close() })
     } catch {
-      receive({ filename, count: entries.length, issues: [...issues, "Не удалось собрать архив."] })
+      receive({ filename, count: 0, total, issues: [...issues, "Не удалось собрать архив."] })
     }
   }
 }

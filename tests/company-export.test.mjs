@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { ZipReader, BlobReader, TextWriter } from "@zip.js/zip.js"
 import { exportGroups, companyExportLinks } from "../.next/export-tests/company-export.js"
+import { parserEndpoint, PARSER_ADDRESS_KEY, DEFAULT_PARSER_ADDRESS } from "../.next/export-tests/parser-endpoint.js"
 import { downloadGroups } from "../.next/export-tests/company-archive.js"
 
 function company(number, overrides = {}) {
@@ -59,7 +60,7 @@ test("Архивы читаются, источники не исключают 
     if (url.includes("bad.example")) return Response.json({ error: "Нет доступа <script>" }, { status: 403 })
     if (url.includes("timeout.example")) throw new DOMException("timeout", "TimeoutError")
     const form = new FormData()
-    form.set("snapshot", new Blob(["<h1>Снимок</h1>"]), "snapshot.html")
+    form.set("snapshot", new Blob(["<h1>Снимок</h1>"], { type: "text/html;charset=utf-8" }), "snapshot.html")
     if (source === "website") form.set("original", new Blob(["исходник"]), "original.html.txt")
     form.set("text", source + " " + url + "<script>alert(1)</script>")
     form.set("resolved", url)
@@ -76,9 +77,10 @@ test("Архивы читаются, источники не исключают 
   assert.equal(calls.length, 7)
   const detail = results.find(item => item.filename.startsWith("Детейлинг"))
   assert.equal(detail.issues.length, 4)
+  assert.deepEqual([detail.count, detail.total], [1, 2])
   const reader = new ZipReader(new BlobReader(detail.blob))
   const files = await reader.getEntries()
-  assert.equal(files.filter(e => e.filename.endsWith("/Отчёт.html")).length, 2)
+  assert.equal(files.filter(e => e.filename.endsWith("/Отчёт.html")).length, 1)
   assert.equal(files.filter(e => e.filename.endsWith(".raw.html.txt")).length, 2)
   assert.ok(files.every(e => e.filename.split("/").length === 2))
   const text = await files.find(e => e.filename.startsWith("1 ") && e.filename.endsWith("Отчёт.html")).getData(new TextWriter())
@@ -88,4 +90,75 @@ test("Архивы читаются, источники не исключают 
   assert.doesNotMatch(text, /<script>/)
   assert.doesNotMatch(text, /file:\/\//)
   await reader.close()
+})
+
+test("Общий адрес парсера: IPv4 по умолчанию, старые localhost-адреса, HTTPS и префиксы прокси", () => {
+  assert.equal(PARSER_ADDRESS_KEY, "parser-address")
+  assert.equal(DEFAULT_PARSER_ADDRESS, "http://127.0.0.1:3000/search")
+  assert.equal(parserEndpoint(" http://localhost:3000/search/ "), DEFAULT_PARSER_ADDRESS)
+  assert.equal(parserEndpoint("http://LOCALHOST:4200", "export-source"), "http://127.0.0.1:4200/export-source")
+  assert.equal(parserEndpoint("http://127.0.0.1:4040/export-card", "search"), "http://127.0.0.1:4040/search")
+  assert.equal(parserEndpoint("https://localhost:4435/search", "export-source"), "https://localhost:4435/export-source")
+  assert.equal(parserEndpoint("https://some-parser.invalid:8888/proxy/search", "export-source"), "https://some-parser.invalid:8888/proxy/export-source")
+  assert.equal(parserEndpoint("http://localhost:8080/proxy/search"), "http://localhost:8080/proxy/search")
+  for (const bad of ["ftp://host.invalid", "host.invalid", "https://user:password@host.invalid", "http://host.invalid/#x", "http://host.invalid/?key=1"]) {
+    assert.equal(parserEndpoint(bad), null, bad)
+  }
+})
+
+test("Не создаёт пустые папки, смешанная группа содержит только компании с данными, полностью пустые ZIP не скачиваются", async t => {
+  const calls = []
+  t.mock.method(globalThis, "fetch", async (_endpoint, options) => {
+    const { source, url } = JSON.parse(options.body)
+    calls.push(url)
+    if (url.includes("server-error.example")) return Response.json({ error: "Нет доступа" }, { status: 403 })
+    const form = new FormData()
+    let h = "<h1>Профиль компании</h1>", text = "Профиль компании\nОбновлённые условия услуг.", warning = ""
+    if (url.includes("empty-report.example")) text = ""
+    else if (url.includes("only-title.example")) text = "Профиль компании"
+    else if (url.includes("soft-404.example")) { text = "404 Not Found\nНе удалось найти страницу"; h = "<h1>404 Not Found</h1>" }
+    else if (url.includes("app-shell.example")) text = "Профиль компании\nYou need to enable JavaScript to run this app."
+    else if (url.includes("valid-low-text.example")) {
+      text = "Профиль компании\nmail@example.invalid"
+      warning = "В исходном HTML мало текста."
+    }
+    form.set("snapshot", new Blob([h], { type: "text/html;charset=utf-8" }), "snapshot.html")
+    if (source === "website") form.set("original", new Blob(["исходник"]), "original.html.txt")
+    form.set("text", text)
+    form.set("resolved", url)
+    form.set("warning", warning)
+    return new Response(form)
+  })
+  const results = []
+  const businesses = [
+    company(101, { website: "valid-low-text.example;server-error.example" }),
+    company(102, { website: "server-error.example" }),
+    company(103),
+    company(104, { niche: "Каталог", website: "only-title.example;app-shell.example;soft-404.example;empty-report.example" }),
+    company(105, { niche: null, city: null }),
+  ]
+  await downloadGroups(businesses, "https://local.invalid", () => {}, result => results.push(result))
+  assert.equal(results.length, 3)
+  assert.equal(results.filter(result => result.blob).length, 1)
+  assert.deepEqual(results.filter(result => !result.blob).map(result => result.count), [0, 0])
+  const mix = results.find(result => result.blob)
+  assert.deepEqual([mix.count, mix.total], [1, 3])
+  assert.ok(mix.issues.some(issue => issue.includes("102 —") && issue.includes("Нет доступа")))
+  assert.ok(mix.issues.some(issue => issue.includes("103 —") && issue.includes("нет ссылок")))
+  assert.ok(results.find(result => result.filename.startsWith("Каталог")).issues.some(issue => issue.includes("страницу ошибки")))
+  assert.ok(results.find(result => result.filename.startsWith("Каталог")).issues.some(issue => issue.includes("только заголовок")))
+  const reader = new ZipReader(new BlobReader(mix.blob))
+  const files = await reader.getEntries()
+  assert.equal(files.length, 3)
+  assert.ok(files.every(e => e.filename.startsWith("101 — Мастерская/")))
+  const report = await files.find(e => e.filename.endsWith("/Отчёт.html")).getData(new TextWriter())
+  assert.match(report, /mail@example\.invalid/)
+  assert.match(report, /Нет доступа/)
+  assert.doesNotMatch(report, /103 —|102 —/)
+  await reader.close()
+  assert.equal(calls.length, 7)
+  const empty = []
+  await downloadGroups([businesses[3], businesses[4]], "https://local.invalid", () => {}, result => empty.push(result))
+  assert.equal(empty.length, 2)
+  assert.ok(empty.every(result => !result.blob && !result.count && result.issues.length))
 })

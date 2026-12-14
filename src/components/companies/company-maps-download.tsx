@@ -32,7 +32,8 @@ function showDownloads(files: Ready[]) {
   const release = () => window.setTimeout(() => {
     for (const file of files) if (file.url) URL.revokeObjectURL(file.url)
   }, 30_000)
-  report("Архивы: " + total + " из " + files.length + (warning ? " · есть замечания" : ""), {
+  const title = total ? "Архивы: " + total + " из " + files.length + (warning ? " · есть замечания" : "") : "Нет данных для выгрузки"
+  report(title, {
     ...notice,
     description: (
       <div className="mt-1 max-h-60 overflow-auto break-words">
@@ -40,7 +41,7 @@ function showDownloads(files: Ready[]) {
         {files.map(file => (
           <div className="mt-2" key={file.filename}>
             {file.url ? <a className="font-medium underline" href={file.url} download={file.filename}>{file.filename}</a> : file.filename}
-            {" · компаний: "}{file.count}
+            {file.url ? " · компаний в архиве: " + file.count + " из " + file.total : " · архив не создан"}
             {file.issues.length > 0 && <details>
               <summary className="cursor-pointer">Замечания: {file.issues.length}</summary>
               <ul className="mt-1 list-disc pl-4">{file.issues.map((message, i) => <li key={i}>{message}</li>)}</ul>
@@ -64,7 +65,7 @@ function useDownload() {
     if (running.current || !companies.length) return
     const endpoint = parserEndpoint(address, single ? "export-card" : "export-source")
     if (!endpoint) {
-      toast.info("Проверьте адрес парсера в разделе «Поиск компаний»", notice)
+      toast.info("Проверьте адрес парсера в «Настройки → Подключения»", notice)
       return
     }
 
@@ -81,9 +82,9 @@ function useDownload() {
         window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
         toast.success("HTML передан браузеру", notice)
       } else {
-        await downloadGroups(companies, endpoint, setProgress, ({ filename, count, issues, blob }) => {
+        await downloadGroups(companies, endpoint, setProgress, ({ filename, count, total, issues, blob }) => {
           const url = blob ? URL.createObjectURL(blob) : undefined
-          ready.push({ filename, count, issues, url })
+          ready.push({ filename, count, total, issues, url })
           if (url) save(filename, url)
         })
       }

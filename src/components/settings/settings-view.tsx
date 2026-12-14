@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import {
   ArrowDownToLine,
@@ -40,6 +40,8 @@ import {
 } from "@/lib/data/library"
 import { exportJSON, exportXLSX, stamp } from "@/lib/export"
 import { createClient } from "@/lib/supabase/client"
+import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/lib/parser-endpoint"
+import { useLocalStorage } from "@/lib/use-local-storage"
 import { cn } from "@/lib/utils"
 
 const ROLES = [
@@ -457,6 +459,54 @@ const BACKUP_TABLES = [
   "interaction_history",
 ] as const
 
+function ParserAddressSetting() {
+  const [address, setAddress] = useLocalStorage(PARSER_ADDRESS_KEY, DEFAULT_PARSER_ADDRESS)
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState("")
+  const value = draft ?? parserEndpoint(address) ?? address
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const endpoint = parserEndpoint(value)
+    if (!endpoint) {
+      setError("Введите полный адрес, начинающийся с http:// или https://, без логина, пароля и параметров.")
+      return
+    }
+    setAddress(endpoint)
+    setDraft(null)
+    setError("")
+    toast.success("Адрес локального парсера сохранён")
+  }
+
+  return (
+    <form className="mb-5 rounded-lg border p-3" onSubmit={save} noValidate>
+      <label htmlFor="settings-parser-address" className="text-sm font-medium text-navy">Адрес локального парсера</label>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        <Input
+          id="settings-parser-address"
+          className="min-w-0 flex-1 basis-64"
+          type="url"
+          value={value}
+          placeholder={DEFAULT_PARSER_ADDRESS}
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "settings-parser-help settings-parser-error" : "settings-parser-help"}
+          onChange={event => {
+            setDraft(event.target.value)
+            setError("")
+          }}
+        />
+        <Button type="submit" variant="outline"><Save className="size-4" /> Сохранить адрес</Button>
+      </div>
+      <p id="settings-parser-help" className="mt-2 text-xs text-muted-foreground">
+        Используется в «Поиск компаний» и «Скачать данные». Сохраняется в этом браузере.
+      </p>
+      {error && <p id="settings-parser-error" role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
+    </form>
+  )
+}
+
 function DataSection() {
   const companies = useCompanies()
   const [busy, setBusy] = useState<"json" | "xlsx" | null>(null)
@@ -530,10 +580,11 @@ function DataSection() {
         Копия включает компании, задачи, платежи, продукты, промпты, шаблоны и историю действий.
       </p>
 
-      <div className="mt-5 border-t pt-4">
-        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-          <Plug className="size-3.5" /> Интеграции
-        </div>
+      <div id="connections" className="mt-5 scroll-mt-24 border-t pt-4">
+        <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+          <Plug className="size-3.5" /> Подключения
+        </h3>
+        <ParserAddressSetting />
         {integrations === null ? (
           <div className="space-y-2">
             {Array.from({ length: 3 }, (_, i) => (
