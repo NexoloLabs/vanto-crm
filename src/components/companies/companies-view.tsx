@@ -332,67 +332,69 @@ export function CompaniesView() {
                 <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-white">{filterCount}</span>
               )}
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-[340px] space-y-3">
-              <div className="text-sm font-semibold text-navy">Фильтры</div>
-              <div className="space-y-1">
-                <label htmlFor="company-id-filter" className="text-xs font-medium text-muted-foreground">ID компаний</label>
-                <Textarea
-                  id="company-id-filter"
-                  value={idDraft}
-                  onChange={(event) => setIdDraft(event.target.value)}
-                  placeholder="Например: 647; 648; 650"
-                  rows={2}
-                  className="min-h-12"
-                  aria-invalid={invalidDraft}
-                  aria-describedby="company-id-filter-help"
-                />
-                <p id="company-id-filter-help" className="text-xs text-muted-foreground">
-                  Разделители: точка с запятой, запятая, пробел или новая строка.
-                </p>
-                <Button size="sm" variant="outline" onClick={() => applyIdFilter(idDraft)}>Применить ID</Button>
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs font-medium text-muted-foreground">Срез</div>
-                <SimpleSelect
-                  size="sm"
-                  value={filters.preset}
-                  allowEmpty
-                  emptyLabel="Все"
-                  options={Object.entries(PRESET_LABELS).map(([value, label]) => ({ value, label }))}
-                  onChange={(v) => update({ preset: v as CompanyFilters["preset"] })}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <div className="text-xs font-medium text-muted-foreground">Ниша</div>
-                  <SimpleSelect size="sm" value={filters.niche} allowEmpty emptyLabel="Все" options={niches.map((n) => ({ value: n, label: n }))} onChange={(v) => update({ niche: v })} />
+            <PopoverContent align="start" aria-label="Фильтры компаний" className="max-h-[min(var(--available-height,100dvh),calc(100dvh_-_1rem))] w-[380px] max-w-[calc(100dvw_-_1rem)] gap-1.5 p-2">
+              <div className="shrink-0 px-1 text-sm font-semibold text-navy">Фильтры</div>
+              <div className="min-h-0 min-w-0 space-y-2 overflow-x-hidden overflow-y-auto overscroll-contain px-1 py-0.5">
+                <div className="min-w-0 space-y-0.5">
+                  <label htmlFor="company-id-filter" className="text-xs font-medium text-muted-foreground">ID компаний</label>
+                  <Textarea
+                    id="company-id-filter"
+                    value={idDraft}
+                    onChange={(event) => setIdDraft(event.target.value)}
+                    placeholder="Например: 647; 648; 650"
+                    rows={1}
+                    className="min-h-9 resize-none py-1.5"
+                    aria-invalid={invalidDraft}
+                    aria-describedby="company-id-filter-help"
+                  />
+                  <p id="company-id-filter-help" className="text-[11px] leading-tight text-muted-foreground">
+                    Через «;», запятую, пробел или новую строку.
+                  </p>
+                  <Button size="sm" variant="outline" onClick={() => applyIdFilter(idDraft)}>Применить ID</Button>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-xs font-medium text-muted-foreground">Город</div>
-                  <SimpleSelect size="sm" value={filters.city} allowEmpty emptyLabel="Все" options={cities.map((n) => ({ value: n, label: n }))} onChange={(v) => update({ city: v })} />
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-medium text-muted-foreground">Срез</div>
+                    <SimpleSelect
+                      size="sm"
+                      value={filters.preset}
+                      allowEmpty
+                      emptyLabel="Все"
+                      options={Object.entries(PRESET_LABELS).map(([value, label]) => ({ value, label }))}
+                      onChange={(v) => update({ preset: v as CompanyFilters["preset"] })}
+                    />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-medium text-muted-foreground">Ниша</div>
+                    <SimpleSelect size="sm" value={filters.niche} allowEmpty emptyLabel="Все" options={niches.map((n) => ({ value: n, label: n }))} onChange={(v) => update({ niche: v })} />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-medium text-muted-foreground">Город</div>
+                    <SimpleSelect size="sm" value={filters.city} allowEmpty emptyLabel="Все" options={cities.map((n) => ({ value: n, label: n }))} onChange={(v) => update({ city: v })} />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-medium text-muted-foreground">Демонстрация</div>
+                    <SimpleSelect size="sm" value={filters.demo} allowEmpty emptyLabel="Все" options={DEMO_STATUSES} onChange={(v) => update({ demo: v })} />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-medium text-muted-foreground">Оплата</div>
+                    <SimpleSelect size="sm" value={filters.paid} allowEmpty emptyLabel="Все" options={PAID_STATUSES} onChange={(v) => update({ paid: v })} />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-medium text-muted-foreground">AI-оценка лида</div>
+                    <SimpleSelect size="sm" value={filters.score} allowEmpty emptyLabel="Любая" options={SCORE_OPTIONS} onChange={(v) => update({ score: v as CompanyFilters["score"] })} />
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-xs font-medium text-muted-foreground">Демонстрация</div>
-                  <SimpleSelect size="sm" value={filters.demo} allowEmpty emptyLabel="Все" options={DEMO_STATUSES} onChange={(v) => update({ demo: v })} />
-                </div>
-                <div className="space-y-1">
-                  <div className="text-xs font-medium text-muted-foreground">Оплата</div>
-                  <SimpleSelect size="sm" value={filters.paid} allowEmpty emptyLabel="Все" options={PAID_STATUSES} onChange={(v) => update({ paid: v })} />
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={filters.demoOnly} onCheckedChange={(v) => update({ demoOnly: Boolean(v) })} />
+                  Только демо-записи
+                </label>
+                <div className="space-y-1.5">
+                  <div className="text-xs font-medium text-muted-foreground">Статусы</div>
+                  {statusChips}
                 </div>
               </div>
-              <div className="space-y-1">
-                <div className="text-xs font-medium text-muted-foreground">AI-оценка лида</div>
-                <SimpleSelect size="sm" value={filters.score} allowEmpty emptyLabel="Любая" options={SCORE_OPTIONS} onChange={(v) => update({ score: v as CompanyFilters["score"] })} />
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={filters.demoOnly} onCheckedChange={(v) => update({ demoOnly: Boolean(v) })} />
-                Только демо-записи
-              </label>
-              <div className="space-y-1.5">
-                <div className="text-xs font-medium text-muted-foreground">Статусы</div>
-                {statusChips}
-              </div>
-              <Button variant="ghost" size="sm" className="w-full" onClick={clearFilters} disabled={filterCount === 0}>
+              <Button variant="ghost" size="sm" className="w-full shrink-0" onClick={clearFilters} disabled={filterCount === 0}>
                 <RotateCcw /> Сбросить фильтры
               </Button>
             </PopoverContent>
