@@ -3,9 +3,10 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  cityLimit, savedPhrases, selectCities, validSearchLimit,
+  cityLimit, effectiveCityLimit, savedPhrases, selectCities, validSearchLimit,
   type BulkSelection, type SearchCity, type SearchNiche,
 } from "@/lib/company-search-plan"
+import { formatPopulation, LIMIT_GUIDE, recommendedLimit } from "@/lib/company-search-cities"
 
 type Props = {
   cities: SearchCity[]
@@ -66,12 +67,14 @@ export function BulkSearchFields({ cities, niches, selection, onChange, disabled
           </Button>
         </div>
         <div className="max-h-56 overflow-y-auto rounded-lg border border-input divide-y divide-border/60">
-          {cities.map(([name, slug, zone]) => (
+          {cities.map(([name, slug, zone, population]) => (
             <label key={slug} className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/50 has-data-checked:bg-accent/65">
               <Checkbox aria-label={name} checked={citySlugs.includes(slug)} disabled={disabled}
                 onCheckedChange={(checked) => onChange(selectCities(selection, toggle(citySlugs, slug, checked === true)))} />
-              <span className="min-w-0 flex-1">{name}</span>
-              <span className="text-xs text-muted-foreground">{zone}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                {zone} · {formatPopulation(population)}
+              </span>
             </label>
           ))}
         </div>
@@ -91,18 +94,38 @@ export function BulkSearchFields({ cities, niches, selection, onChange, disabled
         </label>
         {individual && (
           <div className="mt-2">
+            <details className="mb-2 rounded-lg border border-input px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-medium">Ориентиры по населению</summary>
+              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
+                {LIMIT_GUIDE.map(({ range, limit }) => (
+                  <div key={range} className="flex items-center justify-between gap-1">
+                    <dt className="text-muted-foreground">{range}</dt>
+                    <dd className="font-medium tabular-nums">{limit}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-2 text-muted-foreground">
+                Это стартовый лимит на одну фразу в одном источнике, а не прогноз числа компаний.
+                Для узкой ниши начните с меньшего. Население: Росстат, 01.01.2025.
+              </p>
+            </details>
             {selectedCities.length ? (
               <>
-                <p className="mb-1 text-xs text-muted-foreground">Общее значение меняет только те города, где вы не задали своё.</p>
+                <p id="city-limit-help" className="mb-2 text-xs text-muted-foreground">
+                  Сначала у всех городов общий лимит. Введите свой или очистите поле, чтобы
+                  применить число из подсказки. Оба варианта не зависят от общего лимита.
+                </p>
                 <div className="max-h-48 overflow-y-auto rounded-lg border border-input divide-y divide-border/60">
-                  {selectedCities.map(([name, slug]) => {
+                  {selectedCities.map((city) => {
+                    const [name, slug, , population] = city
                     const value = cityLimit(selection, slug)
                     return (
                       <div key={slug} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
-                        <label htmlFor={"limit-" + slug}>{name}</label>
+                        <label className="min-w-0 wrap-anywhere" htmlFor={"limit-" + slug}>{name}</label>
                         <Input className="w-24 shrink-0" type="number" min={1} max={200} step={1} disabled={disabled}
                           id={"limit-" + slug} aria-label={"Результатов на запрос: " + name}
-                          value={value} aria-invalid={!validSearchLimit(value)}
+                          aria-describedby="city-limit-help" placeholder={String(recommendedLimit(population))}
+                          value={value} aria-invalid={!validSearchLimit(effectiveCityLimit(selection, city))}
                           onChange={(e) => update({ overrides: { ...overrides, [slug]: e.target.value } })} />
                       </div>
                     )

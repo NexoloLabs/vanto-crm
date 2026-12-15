@@ -1,4 +1,6 @@
-export type SearchCity = [name: string, slug: string, timeZone: string]
+import { recommendedLimit, type SearchCity } from "./company-search-cities"
+
+export type { SearchCity }
 export type SearchNiche = { id: number; name: string; queries: string[] }
 
 export type BulkSelection = {
@@ -20,6 +22,13 @@ export function validSearchLimit(value: string) {
 
 export function cityLimit(selection: BulkSelection, slug: string) {
   return selection.individual ? selection.overrides[slug] ?? selection.limit : selection.limit
+}
+
+// No override inherits the common value; deliberately clearing a city means "use the hint".
+export function effectiveCityLimit(selection: BulkSelection, [, slug, , population]: SearchCity) {
+  return selection.individual && selection.overrides[slug] === ""
+    ? String(recommendedLimit(population))
+    : cityLimit(selection, slug)
 }
 
 export function selectCities(selection: BulkSelection, citySlugs: string[]): BulkSelection {
@@ -47,7 +56,7 @@ export function planBulkSearch(selection: BulkSelection, niches: SearchNiche[], 
   const chosenNiches = niches.filter(({ id }) => selection.nicheIds.includes(id))
     .map(({ name, queries }) => ({ name, phrases: savedPhrases(queries) }))
   const chosenCities = cities.filter(([, slug]) => selection.citySlugs.includes(slug))
-  const invalidCity = chosenCities.find(([, slug]) => !validSearchLimit(cityLimit(selection, slug)))
+  const invalidCity = chosenCities.find((city) => !validSearchLimit(effectiveCityLimit(selection, city)))
   const error = !chosenNiches.length || !chosenCities.length ? "Выберите хотя бы одну нишу и один город."
     : chosenNiches.length !== selection.nicheIds.length || chosenCities.length !== selection.citySlugs.length
     ? "Список изменился. Проверьте выбор ниш и городов."
@@ -58,8 +67,9 @@ export function planBulkSearch(selection: BulkSelection, niches: SearchNiche[], 
 
   const tasks: SearchTask[] = []
   if (!error) {
-    for (const [cityName, citySlug] of chosenCities) {
-      const limit = Number(cityLimit(selection, citySlug))
+    for (const city of chosenCities) {
+      const [cityName, citySlug] = city
+      const limit = Number(effectiveCityLimit(selection, city))
       for (const { name: niche, phrases } of chosenNiches) {
         for (const query of phrases) tasks.push({ niche, cityName, citySlug, query, district: "", limit })
       }

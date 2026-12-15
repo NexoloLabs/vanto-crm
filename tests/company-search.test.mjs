@@ -4,7 +4,11 @@ import {
   cityLimit, initialBulkSelection, planBulkSearch, remainingResults, selectCities, validSearchLimit,
 } from "../.next/search-tests/company-search-plan.js"
 
-const cities = [["Казань", "kazan", "МСК"], ["Уфа", "ufa", "МСК+2"]]
+import {
+  CITIES, formatPopulation, recommendedLimit, sourceCitySlug,
+} from "../.next/search-tests/company-search-cities.js"
+
+const cities = CITIES.filter(([, slug]) => ["kazan", "ufa"].includes(slug))
 const niches = [
   { id: 2, name: "Авто", queries: [" Детейлинг ", "Полировка", " ", "Детейлинг"] },
   { id: 5, name: "Ветеринария", queries: ["Ветклиника"] },
@@ -44,7 +48,7 @@ test("Без выбранных городов, доступных ниш, фр�
   assert.ok(validSearchLimit("1") && validSearchLimit("200"))
   for (const patch of [
     { nicheIds: [] }, { citySlugs: [] }, { citySlugs: ["ifa", "kazan"] }, { nicheIds: [2, 7] }, { nicheIds: [2, 8] },
-    { individual: true, overrides: { ufa: "" } }, { individual: true, overrides: { kazan: "201" } },
+    { individual: true, overrides: { ufa: "0" } }, { individual: true, overrides: { kazan: "201" } },
     ...["", "0", "-1", "3.5", "201", "abc"].map((limit) => ({ limit })),
   ]) {
     assert.ok(plan(patch).error)
@@ -59,4 +63,66 @@ test("Постраничный поиск: новая фраза получае�
   assert.equal(remainingResults(true, 30, 17, 10, 7), 0)
   assert.equal(remainingResults(false, 10, 7, 10, 7), 3)
   assert.equal(remainingResults(false, 10, 10, 10, 7), 0)
+})
+
+test("Росстат: все самостоятельные города от 100 тыс. по убыванию, без дубликатов", () => {
+  assert.equal(CITIES.length, 170)
+  assert.equal(new Set(CITIES.map(([name]) => name)).size, 170)
+  assert.equal(new Set(CITIES.map(([, slug]) => slug)).size, 170)
+  assert.deepEqual(CITIES[0], ["Москва", "moscow", "МСК", 13_274_285])
+  assert.deepEqual(CITIES.at(-1).slice(0, 4), ["Новошахтинск", "novoshahtinsk", "МСК", 100_738])
+  for (const [i, [, slug, zone, population]] of CITIES.entries()) {
+    assert.match(slug, /^[a-z0-9_-]+$/)
+    assert.match(zone, /^МСК(?:−1|\+[1-9])?$/)
+    assert.ok(Number.isInteger(population) && population >= 100_000)
+    if (i) assert.ok(CITIES[i - 1][3] >= population)
+  }
+  assert.equal(CITIES.find(([name]) => name === "Севастополь")[3], 516_792)
+  assert.equal(formatPopulation(1_329_825), "1,33 млн")
+  assert.equal(formatPopulation(445_149), "445 тыс.")
+})
+
+test("Границы подсказок считаются по точной численности, а не по показанному округлению", () => {
+  for (const [minimum, limit] of [[100_000, 5], [250_000, 10], [500_000, 15], [1_000_000, 25], [1_500_000, 35], [5_000_000, 50]]) {
+    assert.equal(recommendedLimit(minimum), limit)
+    if (minimum > 100_000) assert.ok(recommendedLimit(minimum - 1) < limit)
+  }
+  assert.equal(recommendedLimit(1_329_825), 25)
+})
+
+test("Пустое индивидуальное поле показывает подсказку и применяет её к каждой фразе", () => {
+  const values = { ...selected, individual: true, overrides: { kazan: "", ufa: "9" } }
+  assert.equal(cityLimit(values, "kazan"), "")
+  assert.deepEqual(plan(values).tasks.map((task) => task.limit), [25, 25, 25, 9, 9, 9])
+  assert.equal(plan({ ...values, limit: "11" }).targetPerSource, 102)
+  assert.equal(plan({ ...values, individual: false }).targetPerSource, 24)
+  assert.equal(plan({ ...values, overrides: { kazan: "6" } }).targetPerSource, 30)
+  assert.ok(plan({ ...values, limit: "" }).error)
+})
+
+test("Все города проходят через очередь в порядке каталога, с исходными и раздельными маршрутами", () => {
+  const slugs = CITIES.map(([, slug]) => slug)
+  const { tasks, error } = planBulkSearch({
+    ...selected, individual: true, citySlugs: [...slugs].reverse(), overrides: Object.fromEntries(slugs.map((s) => [s, ""])),
+  }, niches, CITIES)
+  assert.equal(error, "")
+  assert.equal(tasks.length, 3 * CITIES.length)
+  for (const [i, [name, slug, , population]] of CITIES.entries()) {
+    const group = tasks.slice(i * 3, i * 3 + 3)
+    assert.ok(group.every((t) => t.citySlug === slug && t.cityName === name && t.limit === recommendedLimit(population)))
+    for (const source of ["google", "yandex", "vk", "avito"]) assert.equal(sourceCitySlug(source, slug), slug)
+    const gis = sourceCitySlug("2gis", slug)
+    if (gis !== null) assert.match(gis, /^[a-z0-9_-]+$/)
+  }
+  for (const slug of [
+    "moscow", "spb", "novosibirsk", "ekaterinburg", "kazan", "krasnoyarsk", "n_novgorod", "chelyabinsk",
+    "ufa", "krasnodar", "samara", "rostov", "omsk", "voronezh", "perm", "volgograd", "saratov", "tyumen",
+    "tolyatti", "barnaul", "izhevsk", "habarovsk", "irkutsk", "vladivostok", "kaliningrad", "sochi",
+  ]) {
+    assert.ok(slugs.includes(slug))
+    assert.equal(sourceCitySlug("2gis", slug), slug)
+  }
+  assert.equal(sourceCitySlug("2gis", "naberezhnye_chelny"), "nabchelny")
+  assert.equal(sourceCitySlug("2gis", "balashiha"), "balashikha")
+  assert.equal(sourceCitySlug("2gis", "novoshahtinsk"), null)
 })

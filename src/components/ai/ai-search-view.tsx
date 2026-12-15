@@ -22,36 +22,7 @@ import { BulkSearchFields } from "./bulk-search-fields"
 import {
   initialBulkSelection, planBulkSearch, remainingResults, validSearchLimit, type SearchTask,
 } from "@/lib/company-search-plan"
-
-// По убыванию численности населения города на 1 января 2025 года (Росстат).
-const CITIES: [name: string, slug: string, timeZone: string][] = [
-  ["Москва", "moscow", "МСК"],
-  ["Санкт-Петербург", "spb", "МСК"],
-  ["Новосибирск", "novosibirsk", "МСК+4"],
-  ["Екатеринбург", "ekaterinburg", "МСК+2"],
-  ["Казань", "kazan", "МСК"],
-  ["Красноярск", "krasnoyarsk", "МСК+4"],
-  ["Нижний Новгород", "n_novgorod", "МСК"],
-  ["Челябинск", "chelyabinsk", "МСК+2"],
-  ["Уфа", "ufa", "МСК+2"],
-  ["Краснодар", "krasnodar", "МСК"],
-  ["Самара", "samara", "МСК+1"],
-  ["Ростов-на-Дону", "rostov", "МСК"],
-  ["Омск", "omsk", "МСК+3"],
-  ["Воронеж", "voronezh", "МСК"],
-  ["Пермь", "perm", "МСК+2"],
-  ["Волгоград", "volgograd", "МСК"],
-  ["Саратов", "saratov", "МСК+1"],
-  ["Тюмень", "tyumen", "МСК+2"],
-  ["Тольятти", "tolyatti", "МСК+1"],
-  ["Барнаул", "barnaul", "МСК+4"],
-  ["Ижевск", "izhevsk", "МСК+1"],
-  ["Хабаровск", "habarovsk", "МСК+7"],
-  ["Иркутск", "irkutsk", "МСК+5"],
-  ["Владивосток", "vladivostok", "МСК+7"],
-  ["Калининград", "kaliningrad", "МСК−1"],
-  ["Сочи", "sochi", "МСК"],
-]
+import { CITIES, formatPopulation, sourceCitySlug } from "@/lib/company-search-cities"
 
 const SOURCES = [
   { id: "yandex", label: "Яндекс Карты" },
@@ -307,6 +278,9 @@ export function AISearchView() {
     avito: sourceGroup === "social" && useAvito,
   }
   const sources = SOURCES.filter(({ id }) => enabled[id])
+  const missingGisRoutes = enabled["2gis"] ? CITIES
+    .filter(([, slug]) => (bulk ? selection.citySlugs.includes(slug) : citySlug === slug) && sourceCitySlug("2gis", slug) === null)
+    .map(([name]) => name) : []
   const bulkError = companiesQuery.isLoadingError ? "Не удалось загрузить компании CRM для проверки дублей."
     : companiesQuery.isPending ? "Загрузка компаний для проверки дублей…"
     : plan.error || (!sources.length ? "Выберите хотя бы один источник." : "")
@@ -547,11 +521,15 @@ export function AISearchView() {
         report(`${cityName} · ${task.niche} · ${srcLabel} · «${query}» · ${task.limit - remaining}/${task.limit}`, completed + qi, failed + failedQueries)
         appendLog(`[${srcLabel}]${bulk ? " " + task.niche + ":" : ""} «${query}», ${[cityName, district].filter(Boolean).join(", ")}, карточки ${offset + 1}–${offset + limit}…${collect ? " (собираю контакты)" : ""}`)
         try {
+          const slug = sourceCitySlug(src, citySlug)
+          if (slug === null) {
+            throw new Error(srcLabel + ": для города «" + cityName + "» не подтверждён отдельный маршрут. Запрос пропущен.")
+          }
           const r = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              source: src, query, city: cityName, slug: citySlug, district: district || undefined,
+              source: src, query, city: cityName, slug, district: district || undefined,
               limit, offset, contacts: collect, websites: sourceGroup === "maps" && scanWebsites,
             }),
             signal,
@@ -851,17 +829,17 @@ export function AISearchView() {
                     </div>
                   )}
                 </div>
-                <div className="grid gap-1.5">
+                <div className="grid min-w-0 gap-1.5">
                   <Label htmlFor="city">Город</Label>
                   <select
                     id="city"
-                    className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                    className="min-w-0 border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
                     value={citySlug}
                     onChange={(e) => setCitySlug(e.target.value)}
                     disabled={running}
                   >
-                    {CITIES.map(([name, slug, timeZone]) => (
-                      <option key={slug} value={slug}>{name} ({timeZone})</option>
+                    {CITIES.map(([name, slug, timeZone, population]) => (
+                      <option key={slug} value={slug}>{name} · {timeZone} · {formatPopulation(population)}</option>
                     ))}
                   </select>
                 </div>
@@ -946,6 +924,12 @@ export function AISearchView() {
               </label>
             </TabsContent>
           </Tabs>
+          {missingGisRoutes.length > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground" role="status">
+              Нет подтверждённого маршрута 2ГИС: {missingGisRoutes.join(", ")}.
+              Для этих городов пропустим только 2ГИС.
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border/60 pt-4">
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={collectContacts || noWebsite || (sourceGroup === "maps" && scanWebsites)} onCheckedChange={(v) => setCollectContacts(v === true)} disabled={running || noWebsite || (sourceGroup === "maps" && scanWebsites)} />
