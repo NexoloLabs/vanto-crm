@@ -3,10 +3,10 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  cityLimit, effectiveCityLimit, savedPhrases, selectCities, validSearchLimit,
+  cityLimit, editCityLimit, effectiveCityLimit, savedPhrases, selectCities, setRecommendations, validSearchLimit,
   type BulkSelection, type SearchCity, type SearchNiche,
 } from "@/lib/company-search-plan"
-import { formatPopulation, LIMIT_GUIDE, recommendedLimit } from "@/lib/company-search-cities"
+import { formatPopulation, recommendedLimit } from "@/lib/company-search-cities"
 
 type Props = {
   cities: SearchCity[]
@@ -22,7 +22,7 @@ function toggle<T>(values: T[], id: T, checked: boolean) {
 }
 
 export function BulkSearchFields({ cities, niches, selection, onChange, disabled, loading }: Props) {
-  const { nicheIds, citySlugs, limit, individual, overrides } = selection
+  const { nicheIds, citySlugs, limit, individual, recommended } = selection
   const options = niches.map(({ id, name, queries }) => ({ id, name, count: savedPhrases(queries).length }))
   const availableIds = options.filter(({ count }) => count).map(({ id }) => id)
   const selectedCities = cities.filter(([, slug]) => citySlugs.includes(slug))
@@ -89,53 +89,48 @@ export function BulkSearchFields({ cities, niches, selection, onChange, disabled
         </p>
         <label className="mt-3 flex items-center gap-2 text-sm">
           <Checkbox checked={individual} disabled={disabled}
-            onCheckedChange={(checked) => update({ individual: checked === true, overrides: {} })} />
+            onCheckedChange={(checked) => update({ individual: checked === true })} />
           Разное количество по городам
         </label>
         {individual && (
-          <div className="mt-2">
-            <details className="mb-2 rounded-lg border border-input px-3 py-2 text-xs">
-              <summary className="cursor-pointer font-medium">Ориентиры по населению</summary>
-              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
-                {LIMIT_GUIDE.map(({ range, limit }) => (
-                  <div key={range} className="flex items-center justify-between gap-1">
-                    <dt className="text-muted-foreground">{range}</dt>
-                    <dd className="font-medium tabular-nums">{limit}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="mt-2 text-muted-foreground">
-                Это стартовый лимит на одну фразу в одном источнике, а не прогноз числа компаний.
-                Для узкой ниши начните с меньшего. Население: Росстат, 01.01.2025.
-              </p>
-            </details>
-            {selectedCities.length ? (
-              <>
-                <p id="city-limit-help" className="mb-2 text-xs text-muted-foreground">
-                  Сначала у всех городов общий лимит. Введите свой или очистите поле, чтобы
-                  применить число из подсказки. Оба варианта не зависят от общего лимита.
-                </p>
-                <div className="max-h-48 overflow-y-auto rounded-lg border border-input divide-y divide-border/60">
-                  {selectedCities.map((city) => {
-                    const [name, slug, , population] = city
-                    const value = cityLimit(selection, slug)
-                    return (
-                      <div key={slug} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
-                        <label className="min-w-0 wrap-anywhere" htmlFor={"limit-" + slug}>{name}</label>
-                        <Input className="w-24 shrink-0" type="number" min={1} max={200} step={1} disabled={disabled}
-                          id={"limit-" + slug} aria-label={"Результатов на запрос: " + name}
-                          aria-describedby="city-limit-help" placeholder={String(recommendedLimit(population))}
-                          value={value} aria-invalid={!validSearchLimit(effectiveCityLimit(selection, city))}
-                          onChange={(e) => update({ overrides: { ...overrides, [slug]: e.target.value } })} />
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            ) : <p className="text-xs text-muted-foreground">Выберите города, чтобы задать им свои значения.</p>}
-          </div>
+          <>
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              <Checkbox checked={recommended} disabled={disabled}
+                onCheckedChange={(checked) => onChange(setRecommendations(selection, checked === true))} />
+              Использовать рекомендуемые значения
+            </label>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {recommended
+                ? "При ручной правке галочка снимется. Остальные значения сохранятся."
+                : "Подставить лимиты по населению для всех выбранных городов."}
+            </p>
+          </>
         )}
       </div>
+
+      {individual && selectedCities.length > 0 && (
+        <fieldset className="col-span-full min-w-0">
+          <legend className="text-sm font-medium">Лимиты по городам · {selectedCities.length}</legend>
+          <p id="city-limit-help" className="mt-1 mb-2 text-xs text-muted-foreground">
+            Очистите поле, чтобы применить число из подсказки.
+          </p>
+          <div className="grid max-h-80 grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-x-5 gap-y-2 overflow-y-auto rounded-lg border border-input p-3">
+            {selectedCities.map((city) => {
+              const [name, slug, , population] = city
+              return (
+                <div key={slug} className="flex items-center justify-between gap-2 text-sm">
+                  <label className="min-w-0 wrap-anywhere" htmlFor={"limit-" + slug}>{name}</label>
+                  <Input className="w-20 shrink-0 tabular-nums" type="number" min={1} max={200} step={1} disabled={disabled}
+                    id={"limit-" + slug} aria-label={"Результатов на запрос: " + name}
+                    aria-describedby="city-limit-help" placeholder={String(recommendedLimit(population))}
+                    value={cityLimit(selection, slug)} aria-invalid={!validSearchLimit(effectiveCityLimit(selection, city))}
+                    onChange={(e) => onChange(editCityLimit(selection, slug, e.target.value))} />
+                </div>
+              )
+            })}
+          </div>
+        </fieldset>
+      )}
     </div>
   )
 }

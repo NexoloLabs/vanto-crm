@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {
-  cityLimit, initialBulkSelection, planBulkSearch, remainingResults, selectCities, validSearchLimit,
+  cityLimit, editCityLimit, initialBulkSelection, planBulkSearch, remainingResults, selectCities, setRecommendations, validSearchLimit,
 } from "../.next/search-tests/company-search-plan.js"
 
 import {
@@ -179,4 +179,35 @@ test("Отсутствие ID, общий сайт или поиск на пло
     "https://vk.ru/away.php?to=other", "https://avito.ru/moskva/predlozheniya_uslug",
     "https://yandex.ru/maps/?text=shop", "https://google.com/maps/place/Shop", "https://2gis.ru/moscow/search/office",
   ]) assert.equal(searchCardKey(value), null, String(value))
+})
+
+test("Рекомендации применяются сразу и к новым городам, после отключения остаются в полях", () => {
+  const initial = { ...selected, individual: true, overrides: { kazan: "8" } }
+  const enabled = setRecommendations(initial, true)
+  assert.deepEqual(enabled.overrides, { kazan: "25", ufa: "25" })
+  const extended = selectCities(enabled, ["kazan", "ufa", "moscow", "novoshahtinsk"])
+  assert.deepEqual(extended.overrides, { kazan: "25", ufa: "25", moscow: "50", novoshahtinsk: "5" })
+  const trimmed = selectCities(extended, ["kazan", "ufa"])
+  assert.deepEqual(trimmed.overrides, enabled.overrides)
+  const off = setRecommendations(trimmed, false)
+  assert.equal(off.recommended, false)
+  assert.deepEqual(off.overrides, enabled.overrides)
+  assert.equal(cityLimit(selectCities(off, [...off.citySlugs, "moscow"]), "moscow"), "4")
+  assert.equal(plan(off).targetPerSource, 150)
+  assert.equal(plan({ ...off, individual: false }).targetPerSource, 24)
+})
+
+test("Ручная правка снимает рекомендацию, не сбрасывая остальные города; очистка сохраняет подсказку", () => {
+  const suggested = setRecommendations({ ...selected, individual: true }, true)
+  const edited = editCityLimit(suggested, "ufa", "7")
+  assert.equal(edited.recommended, false)
+  assert.deepEqual(edited.overrides, { kazan: "25", ufa: "7" })
+  const cleared = editCityLimit(edited, "kazan", "")
+  assert.equal(cityLimit(cleared, "kazan"), "")
+  assert.equal(plan(cleared).targetPerSource, 96)
+  const restored = setRecommendations(cleared, true)
+  assert.deepEqual(restored.overrides, suggested.overrides)
+  const all = selectCities(setRecommendations({ ...initialBulkSelection, individual: true }, true), CITIES.map(([, slug]) => slug))
+  for (const [, slug, , population] of CITIES) assert.equal(cityLimit(all, slug), String(recommendedLimit(population)))
+  assert.deepEqual(selectCities(all, []).overrides, {})
 })

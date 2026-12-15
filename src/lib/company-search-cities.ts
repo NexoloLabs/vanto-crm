@@ -198,15 +198,11 @@ export function formatPopulation(population: number) {
 }
 
 // Initial per-phrase, per-source limits, not estimates of available companies.
-export const LIMIT_GUIDE = [
-  { below: 250_000, range: "100–249 тыс.", limit: 5 },
-  { below: 500_000, range: "250–499 тыс.", limit: 10 },
-  { below: 1_000_000, range: "500–999 тыс.", limit: 15 },
-  { below: 1_500_000, range: "1–1,49 млн", limit: 25 },
-  { below: 5_000_000, range: "1,5–4,99 млн", limit: 35 },
-  { below: Infinity, range: "от 5 млн", limit: 50 },
-]
-
 export function recommendedLimit(population: number) {
-  return LIMIT_GUIDE.find(({ below }) => population < below)!.limit
+  if (population < 250_000) return 5
+  if (population < 500_000) return 10
+  if (population < 1_000_000) return 15
+  if (population < 1_500_000) return 25
+  if (population < 5_000_000) return 35
+  return 50
 }

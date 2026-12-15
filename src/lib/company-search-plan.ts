@@ -1,4 +1,4 @@
-import { recommendedLimit, type SearchCity } from "./company-search-cities"
+import { CITIES, recommendedLimit, type SearchCity } from "./company-search-cities"
 
 export type { SearchCity }
 export type SearchNiche = { id: number; name: string; queries: string[] }
@@ -8,11 +8,12 @@ export type BulkSelection = {
   citySlugs: string[]
   limit: string
   individual: boolean
+  recommended: boolean
   overrides: Record<string, string>
 }
 
 export const initialBulkSelection: BulkSelection = {
-  nicheIds: [], citySlugs: [], limit: "5", individual: false, overrides: {},
+  nicheIds: [], citySlugs: [], limit: "5", individual: false, recommended: false, overrides: {},
 }
 
 export function validSearchLimit(value: string) {
@@ -32,9 +33,23 @@ export function effectiveCityLimit(selection: BulkSelection, [, slug, , populati
 }
 
 export function selectCities(selection: BulkSelection, citySlugs: string[]): BulkSelection {
-  // A newly selected city always starts at the shared limit.
-  const overrides = Object.fromEntries(Object.entries(selection.overrides).filter(([slug]) => citySlugs.includes(slug)))
+  const selected = new Set(citySlugs)
+  const overrides = Object.fromEntries(Object.entries(selection.overrides).filter(([slug]) => selected.has(slug)))
+  if (selection.recommended) {
+    // Materialize the recommendations so turning the checkbox off keeps the numbers.
+    for (const [, slug, , population] of CITIES) {
+      if (selected.has(slug)) overrides[slug] = String(recommendedLimit(population))
+    }
+  }
   return { ...selection, citySlugs, overrides }
+}
+
+export function setRecommendations(selection: BulkSelection, recommended: boolean) {
+  return selectCities({ ...selection, recommended }, selection.citySlugs)
+}
+
+export function editCityLimit(selection: BulkSelection, slug: string, value: string): BulkSelection {
+  return { ...selection, recommended: false, overrides: { ...selection.overrides, [slug]: value } }
 }
 
 export function savedPhrases(queries: string[]) {
