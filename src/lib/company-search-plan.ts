@@ -1,0 +1,81 @@
+export type SearchCity = [name: string, slug: string, timeZone: string]
+export type SearchNiche = { id: number; name: string; queries: string[] }
+
+export type BulkSelection = {
+  nicheIds: number[]
+  citySlugs: string[]
+  limit: string
+  individual: boolean
+  overrides: Record<string, string>
+}
+
+export const initialBulkSelection: BulkSelection = {
+  nicheIds: [], citySlugs: [], limit: "5", individual: false, overrides: {},
+}
+
+export function validSearchLimit(value: string) {
+  const num = Number(value)
+  return Number.isInteger(num) && num >= 1 && num <= 200
+}
+
+export function cityLimit(selection: BulkSelection, slug: string) {
+  return selection.individual ? selection.overrides[slug] ?? selection.limit : selection.limit
+}
+
+export function selectCities(selection: BulkSelection, citySlugs: string[]): BulkSelection {
+  // A newly selected city always starts at the shared limit.
+  const overrides = Object.fromEntries(Object.entries(selection.overrides).filter(([slug]) => citySlugs.includes(slug)))
+  return { ...selection, citySlugs, overrides }
+}
+
+export function savedPhrases(queries: string[]) {
+  return [...new Set(queries.map((query) => query.trim()).filter(Boolean))]
+}
+
+export type SearchTask = {
+  niche: string
+  cityName: string
+  citySlug: string
+  query: string
+  district: string
+  limit: number
+}
+
+// Each source gets this same snapshot. Pagination is internal to a task,
+// never another user-visible query or another allowance of results.
+export function planBulkSearch(selection: BulkSelection, niches: SearchNiche[], cities: SearchCity[]) {
+  const chosenNiches = niches.filter(({ id }) => selection.nicheIds.includes(id))
+    .map(({ name, queries }) => ({ name, phrases: savedPhrases(queries) }))
+  const chosenCities = cities.filter(([, slug]) => selection.citySlugs.includes(slug))
+  const invalidCity = chosenCities.find(([, slug]) => !validSearchLimit(cityLimit(selection, slug)))
+  const error = !chosenNiches.length || !chosenCities.length ? "Выберите хотя бы одну нишу и один город."
+    : chosenNiches.length !== selection.nicheIds.length || chosenCities.length !== selection.citySlugs.length
+    ? "Список изменился. Проверьте выбор ниш и городов."
+    : chosenNiches.some(({ phrases }) => !phrases.length) ? "У одной из выбранных ниш нет сохранённых запросов."
+    : !validSearchLimit(selection.limit) ? "Укажите общее количество от 1 до 200."
+    : invalidCity ? invalidCity[0] + ": укажите целое число от 1 до 200."
+    : ""
+
+  const tasks: SearchTask[] = []
+  if (!error) {
+    for (const [cityName, citySlug] of chosenCities) {
+      const limit = Number(cityLimit(selection, citySlug))
+      for (const { name: niche, phrases } of chosenNiches) {
+        for (const query of phrases) tasks.push({ niche, cityName, citySlug, query, district: "", limit })
+      }
+    }
+  }
+  return {
+    tasks, error,
+    phraseCount: chosenNiches.reduce((sum, item) => sum + item.phrases.length, 0),
+    cityCount: chosenCities.length,
+    nicheCount: chosenNiches.length,
+    targetPerSource: tasks.reduce((sum, task) => sum + task.limit, 0),
+  }
+}
+
+// Single search shares one allowance across phrases. In bulk mode each
+// phrase starts with the city's full allowance, even after a short page.
+export function remainingResults(bulk: boolean, sourceTarget: number, found: number, taskLimit: number, taskStart: number) {
+  return bulk ? taskLimit - (found - taskStart) : sourceTarget - found
+}

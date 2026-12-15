@@ -18,6 +18,10 @@ import { toHref } from "@/lib/format"
 import { DEFAULT_PARSER_ADDRESS, PARSER_ADDRESS_KEY, parserEndpoint } from "@/lib/parser-endpoint"
 import { useLocalStorage } from "@/lib/use-local-storage"
 import { cn } from "@/lib/utils"
+import { BulkSearchFields } from "./bulk-search-fields"
+import {
+  initialBulkSelection, planBulkSearch, remainingResults, validSearchLimit, type SearchTask,
+} from "@/lib/company-search-plan"
 
 // По убыванию численности населения города на 1 января 2025 года (Росстат).
 const CITIES: [name: string, slug: string, timeZone: string][] = [
@@ -103,6 +107,8 @@ type ParserItem = Partial<
 
 type LogEntry = { text: string; err?: boolean }
 type SourceProgress = { id: Source; label: string; found: number; target: number }
+type QueueProgress = { finished: number; total: number; skipped: number; failed: number; current: string }
+const BULK_PAGE_SIZE = 50
 type SearchRun = { controller: AbortController; close?: () => Promise<void> }
 
 function normalizeKey(name?: string, address?: string) {
@@ -178,13 +184,20 @@ export function AISearchView() {
   const nichesQuery = useSearchNiches()
   const saveNiche = useSaveSearchNiche()
   const niches = nichesQuery.data ?? []
-  const { data: crmCompanies = [] } = useCompanies()
+  const companiesQuery = useCompanies()
+  const { data: crmCompanies = [] } = companiesQuery
   const saveCompany = useSaveCompany()
   const [nicheId, setNicheId] = useState<number>()
   const [nicheForm, setNicheForm] = useState<{ id?: number; name: string } | null>(null)
   const [queryDrafts, setQueryDrafts] = useState<Partial<Record<number, string>>>({})
   const [citySlug, setCitySlug] = useState(CITIES[0]?.[1] || "moscow")
   const [targetPerSource, setTargetPerSource] = useState("5")
+  const [bulk, setBulk] = useState(false)
+  const [selection, setSelection] = useState(initialBulkSelection)
+  const [queue, setQueue] = useState<QueueProgress | null>(null)
+  const [resultsPage, setResultsPage] = useState(0)
+  const logPanel = useRef<HTMLDivElement>(null)
+  const plan = useMemo(() => planBulkSearch(selection, nichesQuery.data ?? [], CITIES), [selection, nichesQuery.data])
   const [collectContacts, setCollectContacts] = useState(true)
   const [scanWebsites, setScanWebsites] = useState(false)
   const [districtsText, setDistrictsText] = useState("")
@@ -211,6 +224,10 @@ export function AISearchView() {
     run?.controller.abort()
     void run?.close?.()
   }, [])
+
+  useEffect(() => {
+    if (queue && logPanel.current) logPanel.current.scrollTop = logPanel.current.scrollHeight
+  }, [queue, log])
 
   const crmKeys = useMemo(() => {
     const maps = new Set<string>()
@@ -282,27 +299,35 @@ export function AISearchView() {
     }
   }
 
+  const enabled = {
+    yandex: sourceGroup === "maps" && useYandex,
+    "2gis": sourceGroup === "maps" && use2gis,
+    google: sourceGroup === "maps" && useGoogle,
+    vk: sourceGroup === "social" && useVk,
+    avito: sourceGroup === "social" && useAvito,
+  }
+  const sources = SOURCES.filter(({ id }) => enabled[id])
+  const bulkError = companiesQuery.isLoadingError ? "Не удалось загрузить компании CRM для проверки дублей."
+    : companiesQuery.isPending ? "Загрузка компаний для проверки дублей…"
+    : plan.error || (!sources.length ? "Выберите хотя бы один источник." : "")
+
   const appendLog = (text: string, err?: boolean) => {
-    setLog((prev) => [...prev, { text, err }])
+    setLog((prev) => [...(bulk ? prev.slice(-499) : prev), { text, err }])
   }
 
   const runSearch = async () => {
-    if (activeRun.current) return
-    const enabled = {
-      yandex: sourceGroup === "maps" && useYandex,
-      "2gis": sourceGroup === "maps" && use2gis,
-      google: sourceGroup === "maps" && useGoogle,
-      vk: sourceGroup === "social" && useVk,
-      avito: sourceGroup === "social" && useAvito,
+    if (activeRun.current || adding) return
+    if (bulk && bulkError) {
+      toast.error(bulkError)
+      return
     }
-    const sources = SOURCES.filter(({ id }) => enabled[id])
     if (!sources.length) {
       appendLog("Выберите хотя бы один источник.", true)
       toast.error("Выберите хотя бы один источник")
       return
     }
     const queries = queriesText.split("\n").map((s) => s.trim()).filter(Boolean)
-    if (!queries.length) {
+    if (!bulk && !queries.length) {
       appendLog("Добавьте хотя бы один запрос.", true)
       toast.error("Добавьте хотя бы один запрос")
       return
@@ -313,8 +338,8 @@ export function AISearchView() {
       toast.error("Укажите корректный адрес сервера парсера")
       return
     }
-    const target = Number(targetPerSource)
-    if (!Number.isInteger(target) || target < 1 || target > 200) {
+    const target = bulk ? plan.targetPerSource : Number(targetPerSource)
+    if (!bulk && !validSearchLimit(targetPerSource)) {
       toast.error("Введите количество компаний от 1 до 200")
       return
     }
@@ -323,9 +348,21 @@ export function AISearchView() {
     const districts = [...new Set(districtsText.split(/[,\n]/).map((d) => d.trim()).filter(Boolean))]
     const closeEndpoint = endpoint.replace(/\/search$/, "/close")
 
+    const total = plan.tasks.length * sources.length
+    let completed = 0
+    let failed = 0
+    let skipped = 0
+    let connectionErrors = 0
+    let parserUnavailable = false
+    const report = (current: string, finished = completed, errors = failed) => {
+      if (bulk) setQueue({ current, finished, total, failed: errors, skipped })
+    }
     const run: SearchRun = { controller: new AbortController() }
     const { signal } = run.controller
     activeRun.current = run
+    if (bulk) report("Подготовка очереди…")
+    else setQueue(null)
+    setResultsPage(0)
     setResults([])
     setSelected(new Set())
     setLog([])
@@ -338,7 +375,7 @@ export function AISearchView() {
     const list: ResultItem[] = []
     let hasShortfall = false
 
-    const isInCrm = (name: string, phone: string, url: string, src: Source) => {
+    const isInCrm = (name: string, phone: string, url: string, src: Source, cityName: string) => {
       if (url && crmKeys.maps.has(mapKey(url))) return true
       if (splitv(phone).some((p) => crmKeys.phones.has(normalizePhone(p)))) return true
       if (src === "avito") return false
@@ -350,7 +387,8 @@ export function AISearchView() {
       })
     }
 
-    const mergeItems = (items: ParserItem[], src: Source, sourceLabel: string, limitRemaining: number) => {
+    const mergeItems = (items: ParserItem[], src: Source, sourceLabel: string, limitRemaining: number, task: SearchTask) => {
+      const { niche, cityName } = task
       let addedForSource = 0
       let skippedSite = 0
       let unknownWebsite = 0
@@ -392,7 +430,8 @@ export function AISearchView() {
         const googleUrl = src === "google" ? mapUrl : ""
         const rating = String(it.rating ?? "")
         const reviewCount = String(it.reviewCount ?? "")
-        const keys = src !== "avito" && (address || !mapUrl) ? [normalizeKey(name, address)] : []
+        // Same name and street can occur in two cities. Stable URLs and phones stay global.
+        const keys = src !== "avito" && (address || !mapUrl) ? [task.citySlug + ":" + normalizeKey(name, address)] : []
         if (mapUrl) keys.push("url:" + mapKey(mapUrl))
         splitv(phone).forEach((p) => {
           const np = normalizePhone(p)
@@ -417,7 +456,7 @@ export function AISearchView() {
           keys.forEach((k) => index.set(k, existing))
           continue
         }
-        if (isInCrm(name, phone, mapUrl, src)) {
+        if (isInCrm(name, phone, mapUrl, src, cityName)) {
           skippedCrm += 1
           continue
         }
@@ -480,9 +519,14 @@ export function AISearchView() {
       }
       run.close = closeSource
 
-      const tasks = queries.flatMap((query) =>
-        (src === "yandex" && districts.length ? districts : [""]).map((district) => ({ query, district }))
+      // In an ordinary search, phrases/districts are fallbacks for one source-wide target.
+      const tasks = bulk ? plan.tasks : queries.flatMap((query) =>
+        (src === "yandex" && districts.length ? districts : [""]).map((district) => ({
+          niche, citySlug, cityName, query, district, limit: target,
+        }))
       )
+      let attempted = 0
+      let taskStart = 0
       let collectedForSource = 0
       let failedQueries = 0
       let avitoBlocked = false
@@ -495,9 +539,13 @@ export function AISearchView() {
         appendLog("[Авито] Если в Chrome появится проверка безопасности, пройдите её в открытой вкладке.")
       }
       while (!signal.aborted && collectedForSource < target && qi < tasks.length) {
-        const { query, district } = tasks[qi]
-        const limit = legacyLimit ?? Math.min(batchSize, target - collectedForSource)
-        appendLog(`[${srcLabel}] «${query}», ${[cityName, district].filter(Boolean).join(", ")}, карточки ${offset + 1}–${offset + limit}…${collect ? " (собираю контакты)" : ""}`)
+        attempted = qi + 1
+        const task = tasks[qi]
+        const { query, district, cityName, citySlug } = task
+        const remaining = remainingResults(bulk, target, collectedForSource, task.limit, taskStart)
+        const limit = legacyLimit ?? Math.min(batchSize, remaining)
+        report(`${cityName} · ${task.niche} · ${srcLabel} · «${query}» · ${task.limit - remaining}/${task.limit}`, completed + qi, failed + failedQueries)
+        appendLog(`[${srcLabel}]${bulk ? " " + task.niche + ":" : ""} «${query}», ${[cityName, district].filter(Boolean).join(", ")}, карточки ${offset + 1}–${offset + limit}…${collect ? " (собираю контакты)" : ""}`)
         try {
           const r = await fetch(endpoint, {
             method: "POST",
@@ -510,6 +558,13 @@ export function AISearchView() {
           })
           const data = await r.json().catch(() => ({}))
           if (signal.aborted) return
+          connectionErrors = 0
+          if (bulk && [401, 403, 429].includes(r.status)) {
+            failedQueries += 1
+            parserUnavailable = true
+            appendLog(`  ошибка: ${data?.error || "HTTP " + r.status}. Очередь прервана.`, true)
+            break
+          }
           if (src === "avito" && data.error === "Неизвестный источник") {
             failedQueries += 1
             appendLog("  ошибка: запущена версия парсера без Авито. Перезапустите актуальный parser-server-updated.exe.", true)
@@ -524,47 +579,61 @@ export function AISearchView() {
           if (!r.ok || data?.error) throw new Error(data?.error || `HTTP ${r.status}`)
           if (!Array.isArray(data?.items)) throw new Error("Парсер не вернул список карточек")
           const items = data.items as ParserItem[]
-          const remaining = target - collectedForSource
-          const { added, skippedSite, skippedCrm, duplicates, unknownWebsite } = mergeItems(items, src, srcLabel, remaining)
+          const { added, skippedSite, skippedCrm, duplicates, unknownWebsite } = mergeItems(items, src, srcLabel, remaining, task)
           collectedForSource += added
           const found = collectedForSource
           setProgress((current) => current.map((source) => source.id === src ? { ...source, found } : source))
           appendLog(`  получено ${items.length}, добавлено ${added}, в CRM ${skippedCrm}, повторы ${duplicates}${noWebsite ? `, с сайтом ${skippedSite}` : ""}${unknownWebsite ? `, сайт не удалось проверить ${unknownWebsite}` : ""} (итого ${collectedForSource}/${target})`)
           if (typeof data.warning === "string") appendLog(`  ${data.warning}`, true)
-          if (src === "avito" && data.code === "SOURCE_BLOCKED") {
-            avitoBlocked = true
+          if ((bulk || src === "avito") && data.code === "SOURCE_BLOCKED") {
+            avitoBlocked = src === "avito"
             failedQueries += 1
             break
           }
-          if (collectedForSource >= target) break
-          const validOffset = src === "vk"
-            ? data.nextOffset >= offset + items.length && data.nextOffset <= offset + limit
-            : data.nextOffset === offset + items.length
-          if (Number.isSafeInteger(data.nextOffset) && validOffset && data.nextOffset > offset) {
-            offset = data.nextOffset
-            continue
-          }
-          if (data.nextOffset === undefined && offset === 0 && items.length >= limit) {
-            if (limit < 200) {
-              legacyLimit = Math.min(200, limit * 2)
+          if (added < remaining) {
+            const validOffset = src === "vk"
+              ? data.nextOffset >= offset + items.length && data.nextOffset <= offset + limit
+              : data.nextOffset === offset + items.length
+            if (Number.isSafeInteger(data.nextOffset) && validOffset && data.nextOffset > offset) {
+              offset = data.nextOffset
               continue
             }
-            hitLegacyLimit = true
-          } else if (data.nextOffset !== null && (data.nextOffset !== undefined || offset > 0)) {
-            throw new Error("Парсер вернул неверное смещение следующей порции")
+            if (data.nextOffset === undefined && offset === 0 && items.length >= limit) {
+              if (limit < 200) {
+                legacyLimit = Math.min(200, limit * 2)
+                continue
+              }
+              hitLegacyLimit = true
+            } else if (data.nextOffset !== null && (data.nextOffset !== undefined || offset > 0)) {
+              throw new Error("Парсер вернул неверное смещение следующей порции")
+            }
           }
         } catch (e) {
           if (signal.aborted) return
           failedQueries += 1
           const msg = e instanceof Error ? e.message : "Неизвестная ошибка"
-          const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
+          const disconnected = /failed to fetch|networkerror|load failed/i.test(msg)
+          const friendly = disconnected
             ? `не удалось подключиться к ${endpoint} (проверьте, что сервер запущен и доступен)`
             : msg
           appendLog(`  ошибка: ${friendly}`, true)
+          if (bulk && disconnected && ++connectionErrors >= 3) {
+            parserUnavailable = true
+            appendLog("Нет связи с парсером. Очередь прервана, найденные компании сохранены в результатах.", true)
+            break
+          }
         }
+        taskStart = collectedForSource
         qi += 1
         offset = 0
         legacyLimit = undefined
+      }
+      // Only a blocked/unavailable source can end a bulk loop before all its tasks.
+      if (bulk) {
+        completed += attempted
+        skipped += tasks.length - attempted
+        failed += failedQueries
+        report("Завершение: " + srcLabel)
       }
       if (!avitoBlocked) await closeSource()
       if (signal.aborted) return
@@ -577,9 +646,14 @@ export function AISearchView() {
         ? `запросы с ошибками: ${failedQueries}`
         : hitLegacyLimit ? "достигнут лимит версии парсера" : "доступные карточки по запросам закончились"
       appendLog(`[${srcLabel}] собрано: ${collectedForSource}/${target}${shortfall ? ` (${reason})` : ""}`, shortfall)
+      if (parserUnavailable) {
+        skipped = total - completed
+        break
+      }
     }
 
-    appendLog(hasShortfall ? "Поиск завершён с недобором." : "Готово.")
+    report(parserUnavailable ? "Очередь прервана" : failed ? "Завершено с ошибками" : "Поиск завершён")
+    appendLog(parserUnavailable ? "Не все запросы выполнены." : hasShortfall ? "Поиск завершён с недобором." : "Готово.")
     activeRun.current = null
     setRunning(false)
   }
@@ -590,6 +664,7 @@ export function AISearchView() {
     activeRun.current = null
     run.controller.abort()
     void run.close?.()
+    setQueue((status) => status && { ...status, skipped: status.total - status.finished, current: "Поиск остановлен" })
     appendLog("Поиск остановлен.")
     setRunning(false)
   }
@@ -714,11 +789,14 @@ export function AISearchView() {
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" })
     const a = document.createElement("a")
     a.href = URL.createObjectURL(blob)
-    a.download = `companies_${results[0].niche}_${results[0].city}.csv`
+    a.download = queue ? "companies_bulk.csv" : `companies_${results[0].niche}_${results[0].city}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
 
+  const pageCount = queue ? Math.ceil(results.length / BULK_PAGE_SIZE) : 1
+  const page = Math.max(0, Math.min(resultsPage, pageCount - 1))
+  const visibleResults = queue ? results.slice(page * BULK_PAGE_SIZE, (page + 1) * BULK_PAGE_SIZE) : results
   const allSelected = results.length > 0 && results.every((r) => selected.has(r.key))
   const someSelected = results.some((r) => selected.has(r.key)) && !allSelected
   const selectedCount = results.filter((r) => selected.has(r.key)).length
@@ -732,91 +810,109 @@ export function AISearchView() {
 
       <div className="space-y-5">
         <section className="vanto-card p-5">
-          <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="niche">Ниша</Label>
-              <select
-                id="niche"
-                className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-                value={selectedNiche?.id ?? ""}
-                onChange={(e) => setNicheId(Number(e.target.value))}
-                disabled={!selectedNiche || nicheControlsDisabled}
-              >
-                {!selectedNiche && (
-                  <option value="">{nichesQuery.isPending ? "Загрузка…" : nichesQuery.isError ? "Ниши недоступны" : "Нет ниш"}</option>
-                )}
-                {niches.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => setNicheForm({ name: "" })} disabled={!nichesQuery.data || nicheControlsDisabled}>
-                  <Plus /> Добавить нишу
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => selectedNiche && setNicheForm({ id: selectedNiche.id, name: selectedNiche.name })} disabled={!selectedNiche || nicheControlsDisabled}>
-                  <Pencil /> Редактировать нишу
+          <Tabs className="gap-4" value={bulk ? "bulk" : "single"}
+            onValueChange={(value) => setBulk(value === "bulk")}>
+            <TabsList aria-label="Режим поиска" className="max-w-full">
+              <TabsTrigger value="single" className="max-sm:text-xs" disabled={nicheControlsDisabled || adding}>Обычный поиск</TabsTrigger>
+              <TabsTrigger value="bulk" className="max-sm:text-xs" disabled={nicheControlsDisabled || adding}>Массовый поиск</TabsTrigger>
+            </TabsList>
+            <TabsContent value="single">
+              <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="niche">Ниша</Label>
+                  <select
+                    id="niche"
+                    className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                    value={selectedNiche?.id ?? ""}
+                    onChange={(e) => setNicheId(Number(e.target.value))}
+                    disabled={!selectedNiche || nicheControlsDisabled}
+                  >
+                    {!selectedNiche && (
+                      <option value="">{nichesQuery.isPending ? "Загрузка…" : nichesQuery.isError ? "Ниши недоступны" : "Нет ниш"}</option>
+                    )}
+                    {niches.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                  </select>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setNicheForm({ name: "" })} disabled={!nichesQuery.data || nicheControlsDisabled}>
+                      <Plus /> Добавить нишу
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => selectedNiche && setNicheForm({ id: selectedNiche.id, name: selectedNiche.name })} disabled={!selectedNiche || nicheControlsDisabled}>
+                      <Pencil /> Редактировать нишу
+                    </Button>
+                  </div>
+                  {nichesQuery.isLoadingError && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p role="alert" className="text-sm text-destructive">Не удалось загрузить ниши.</p>
+                      <Button size="sm" variant="outline" onClick={() => void nichesQuery.refetch()} disabled={nichesQuery.isFetching}>
+                        Повторить
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="city">Город</Label>
+                  <select
+                    id="city"
+                    className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                    value={citySlug}
+                    onChange={(e) => setCitySlug(e.target.value)}
+                    disabled={running}
+                  >
+                    {CITIES.map(([name, slug, timeZone]) => (
+                      <option key={slug} value={slug}>{name} ({timeZone})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="targetPerSource">Компаний на источник</Label>
+                  <Input
+                    id="targetPerSource"
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={targetPerSource}
+                    onChange={(e) => setTargetPerSource(e.target.value)}
+                    disabled={running}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-1.5">
+                <Label htmlFor="queries">Запросы ниши (по одному в строке)</Label>
+                <Textarea
+                  id="queries"
+                  rows={5}
+                  value={queriesText}
+                  onChange={(e) => {
+                    if (!selectedNiche) return
+                    const text = e.target.value
+                    setQueryDrafts((drafts) => ({ ...drafts, [selectedNiche.id]: text }))
+                  }}
+                  disabled={!selectedNiche || nicheControlsDisabled}
+                />
+                <Button
+                  className="justify-self-start"
+                  variant="outline"
+                  onClick={saveNicheQueries}
+                  disabled={!selectedNiche || nicheControlsDisabled || queriesText === savedQueriesText}
+                >
+                  {saveNiche.isPending && !nicheForm && <Loader2 className="animate-spin" />}
+                  Сохранить запросы
                 </Button>
               </div>
+            </TabsContent>
+            <TabsContent value="bulk">
+              <BulkSearchFields cities={CITIES} niches={niches} selection={selection} onChange={setSelection}
+                loading={nichesQuery.isPending} disabled={nicheControlsDisabled || adding} />
               {nichesQuery.isLoadingError && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <p role="alert" className="text-sm text-destructive">Не удалось загрузить ниши.</p>
-                  <Button size="sm" variant="outline" onClick={() => void nichesQuery.refetch()} disabled={nichesQuery.isFetching}>
-                    Повторить
-                  </Button>
-                </div>
+                <Button className="mt-2" size="sm" variant="outline" onClick={() => void nichesQuery.refetch()} disabled={nichesQuery.isFetching}>
+                  Повторить загрузку ниш
+                </Button>
               )}
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="city">Город</Label>
-              <select
-                id="city"
-                className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-                value={citySlug}
-                onChange={(e) => setCitySlug(e.target.value)}
-                disabled={running}
-              >
-                {CITIES.map(([name, slug, timeZone]) => (
-                  <option key={slug} value={slug}>{name} ({timeZone})</option>
-                ))}
-              </select>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="targetPerSource">Компаний на источник</Label>
-              <Input
-                id="targetPerSource"
-                type="number"
-                min={1}
-                max={200}
-                value={targetPerSource}
-                onChange={(e) => setTargetPerSource(e.target.value)}
-                disabled={running}
-              />
-            </div>
-          </div>
-
-          <div className="mt-4 grid gap-1.5">
-            <Label htmlFor="queries">Запросы ниши (по одному в строке)</Label>
-            <Textarea
-              id="queries"
-              rows={5}
-              value={queriesText}
-              onChange={(e) => {
-                if (!selectedNiche) return
-                const text = e.target.value
-                setQueryDrafts((drafts) => ({ ...drafts, [selectedNiche.id]: text }))
-              }}
-              disabled={!selectedNiche || nicheControlsDisabled}
-            />
-            <Button
-              className="justify-self-start"
-              variant="outline"
-              onClick={saveNicheQueries}
-              disabled={!selectedNiche || nicheControlsDisabled || queriesText === savedQueriesText}
-            >
-              {saveNiche.isPending && !nicheForm && <Loader2 className="animate-spin" />}
-              Сохранить запросы
-            </Button>
-          </div>
+            </TabsContent>
+          </Tabs>
 
           <Tabs className="mt-5 gap-4" value={sourceGroup} onValueChange={(value) => {
             if (value === "maps" || value === "social") setSourceGroup(value)
@@ -871,7 +967,7 @@ export function AISearchView() {
           </div>
 
           <div className="mt-4 grid max-w-3xl gap-4 sm:grid-cols-2">
-            {sourceGroup === "maps" && useYandex && (
+            {!bulk && sourceGroup === "maps" && useYandex && (
               <div className="grid min-w-0 content-start gap-1.5">
                 <Label htmlFor="search-districts">Районы для Яндекс Карт</Label>
                 <Input
@@ -895,10 +991,33 @@ export function AISearchView() {
             </div>
           </div>
 
+          {bulk && (
+            <div className="mt-5 rounded-lg bg-accent/65 px-4 py-3 text-sm text-navy" aria-live="polite">
+              {bulkError ? (
+                <>
+                  {bulkError}
+                  {companiesQuery.isLoadingError && (
+                    <Button className="ml-2" size="sm" variant="outline" disabled={companiesQuery.isFetching}
+                      onClick={() => void companiesQuery.refetch()}>Повторить загрузку компаний</Button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="font-medium tabular-nums">
+                    Пар «ниша × город»: {plan.nicheCount * plan.cityCount} · Запросов: {plan.tasks.length * sources.length} · Максимум компаний: {plan.targetPerSource * sources.length}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Фраз: {plan.phraseCount} × городов: {plan.cityCount} × источников: {sources.length}. Поиск по всему городу, без районов. Во время поиска не закрывайте страницу.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <Button onClick={runSearch} disabled={!selectedNiche || nicheControlsDisabled || adding}>
+            <Button onClick={runSearch} disabled={(bulk ? Boolean(bulkError) : !selectedNiche) || nicheControlsDisabled || adding}>
               {running ? <Loader2 className="animate-spin" /> : <Search />}
-              Найти компании
+              {bulk ? "Запустить массовый поиск" : "Найти компании"}
             </Button>
             <Button variant="outline" onClick={stop} disabled={!running}>
               <Square className="size-3.5 fill-current" /> Остановить
@@ -956,6 +1075,21 @@ export function AISearchView() {
           </Dialog>
 
           <div className="mt-4">
+            {queue && (
+              <div role="status" className="mb-3 space-y-1.5 text-sm">
+                <div className="flex flex-wrap justify-between gap-2 font-medium tabular-nums">
+                  <span>Обработано запросов: {queue.finished} из {queue.total}</span>
+                  <span className={cn("text-xs", queue.failed > 0 && "text-destructive")}>
+                    Ошибок: {queue.failed} · Пропущено: {queue.skipped}
+                  </span>
+                </div>
+                <div role="progressbar" aria-label="Очередь запросов" aria-valuenow={queue.finished}
+                  aria-valuemin={0} aria-valuemax={queue.total} className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full bg-primary transition-[width] duration-200" style={{ width: `${queue.finished / queue.total * 100}%` }} />
+                </div>
+                <p className="wrap-anywhere text-muted-foreground">{queue.current}</p>
+              </div>
+            )}
             {progress.map(({ id, label, found, target }) => (
               <div key={id} className="mb-2 grid gap-1">
                 <div className="flex justify-between text-xs text-muted-foreground">
@@ -974,7 +1108,7 @@ export function AISearchView() {
                 </div>
               </div>
             ))}
-            <div className="mt-2 max-h-32 overflow-auto rounded-md border border-border/60 bg-muted/20 p-2 text-xs text-muted-foreground">
+            <div ref={logPanel} className="mt-2 max-h-32 overflow-auto rounded-md border border-border/60 bg-muted/20 p-2 text-xs text-muted-foreground">
               {log.length ? (
                 <pre className="whitespace-pre-wrap font-sans">
                   {log.map((l, i) => (
@@ -994,6 +1128,14 @@ export function AISearchView() {
             <p className="mt-0.5 text-sm text-muted-foreground">
               Выберите новые компании, которые хотите добавить в CRM.
             </p>
+            {pageCount > 1 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setResultsPage(page - 1)}>Назад</Button>
+                <span>Страница {page + 1} из {pageCount}</span>
+                <Button variant="outline" size="sm" disabled={page >= pageCount - 1} onClick={() => setResultsPage(page + 1)}>Далее</Button>
+                <span className="text-xs text-muted-foreground">«Выбрать все» отмечает компании на всех страницах.</span>
+              </div>
+            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] text-sm">
@@ -1018,7 +1160,7 @@ export function AISearchView() {
                 </tr>
               </thead>
               <tbody>
-                {results.length ? results.map((r) => {
+                {results.length ? visibleResults.map((r) => {
                   const contactLines = [
                     ...splitv(r.phone).map((p) => ({ type: "text" as const, text: p })),
                     ...splitv(r.email).map((email) => ({ type: "text" as const, text: email })),
@@ -1103,7 +1245,7 @@ export function AISearchView() {
                 }) : (
                   <tr>
                     <td colSpan={8} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                      {running ? "Поиск компаний…" : "Выберите нишу и город, затем нажмите «Найти компании»."}
+                      {running ? "Поиск компаний…" : bulk ? "Выберите ниши и города, затем запустите массовый поиск." : "Выберите нишу и город, затем нажмите «Найти компании»."}
                     </td>
                   </tr>
                 )}
