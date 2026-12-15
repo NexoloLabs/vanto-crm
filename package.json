@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:company-search": "tsc --target es2022 --module commonjs --moduleResolution node --outDir .next/search-tests --skipLibCheck src/lib/company-search-plan.ts src/lib/company-search-cards.ts && node --test tests/company-search.test.mjs",
-    "test:company-export": "tsc --target es2022 --module commonjs --moduleResolution node --outDir .next/export-tests --skipLibCheck --esModuleInterop src/lib/company-archive.ts src/lib/parser-endpoint.ts && node --test tests/company-export.test.mjs"
+    "test:company-export": "tsc --target es2022 --module commonjs --moduleResolution node --outDir .next/export-tests --skipLibCheck --esModuleInterop src/lib/company-archive.ts src/lib/parser-endpoint.ts && node --test tests/company-export.test.mjs",
+    "test:company-id-filter": "tsc --target es2022 --module commonjs --moduleResolution node --outDir .next/id-filter-tests --skipLibCheck src/components/companies/company-id-filter.ts && node --test tests/company-id-filter.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

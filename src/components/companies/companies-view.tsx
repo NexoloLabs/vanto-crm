@@ -21,6 +21,8 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
+import { parseCompanyNumbers } from "./company-id-filter"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -63,6 +65,8 @@ import { KanbanBoard } from "./kanban-board"
 import { useCompanyActions } from "./use-company-actions"
 import { CompanyListQuery } from "./company-navigation"
 
+const NO_COMPANIES: Company[] = []
+
 const SCORE_OPTIONS = [
   { value: "very_high", label: "90–100 · очень высокий" },
   { value: "high", label: "70–89 · высокий" },
@@ -90,7 +94,7 @@ function replaceListParams(params: URLSearchParams) {
 
 export function CompaniesView() {
   const sp = useSearchParams()
-  const { data: companies = [], isLoading, error } = useCompanies()
+  const { data: companies = NO_COMPANIES, isLoading, error } = useCompanies()
   const spKey = sp.toString()
   const filters = useMemo(() => filtersFromParams(new URLSearchParams(spKey)), [spKey])
   const [prefs, setPrefs] = useLocalStorage<TablePrefs>("companies-table", DEFAULT_PREFS)
@@ -100,6 +104,8 @@ export function CompaniesView() {
   const pageParam = Number(sp.get("page"))
   const page = Number.isSafeInteger(pageParam) && pageParam > 1 ? pageParam - 1 : 0
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [idDraft, setIdDraft] = useState("")
+  const [idInput, setIdInput] = useState("")
   const [importOpen, setImportOpen] = useState(false)
   const [bulkDelete, setBulkDelete] = useState(false)
   const { handlers, dialogs, openCreate } = useCompanyActions()
@@ -120,19 +126,31 @@ export function CompaniesView() {
   returnParams.delete("new")
   returnParams.set("view", view)
 
-  const filtered = useMemo(() => applyFilters(companies, filters), [companies, filters])
+  const companyNumbers = useMemo(() => parseCompanyNumbers(idInput), [idInput])
+  const invalidDraft = useMemo(() => Boolean(idDraft.trim()) && parseCompanyNumbers(idDraft) === null, [idDraft])
+  const invalidIds = Boolean(idInput) && companyNumbers === null
+  const filtered = useMemo(
+    () => {
+      const matches = applyFilters(companies, filters)
+      return idInput ? matches.filter((company) => companyNumbers?.has(company.number)) : matches
+    },
+    [companies, filters, idInput, companyNumbers],
+  )
   const sorted = useMemo(() => sortCompanies(filtered, prefs.sort), [filtered, prefs.sort])
   const niches = useMemo(() => uniqueValues(companies, "niche"), [companies])
   const cities = useMemo(() => uniqueValues(companies, "city"), [companies])
-  const filterCount = activeFilterCount(filters)
+  const filterCount = activeFilterCount(filters) + Number(Boolean(idInput))
 
-  // Удалённые/отфильтрованные записи убираем из выбора
-  useEffect(() => {
-    if (selected.size === 0) return
-    const ids = new Set(filtered.map((c) => c.id))
-    const next = new Set([...selected].filter((id) => ids.has(id)))
-    if (next.size !== selected.size) setSelected(next)
-  }, [filtered, selected])
+  // Отсеиваем скрытые записи до пользовательских действий, а не после отрисовки.
+  const [previousFiltered, setPreviousFiltered] = useState(filtered)
+  if (previousFiltered !== filtered) {
+    setPreviousFiltered(filtered)
+    if (selected.size > 0) {
+      const ids = new Set(filtered.map((company) => company.id))
+      const next = new Set([...selected].filter((id) => ids.has(id)))
+      if (next.size !== selected.size) setSelected(next)
+    }
+  }
 
   function update(patch: Partial<CompanyFilters>) {
     const params = new URLSearchParams(window.location.search)
@@ -141,7 +159,16 @@ export function CompaniesView() {
     replaceListParams(params)
   }
 
+  function applyIdFilter(input: string) {
+    setIdInput(input.trim())
+    setSelected(new Set())
+    setBulkDelete(false)
+    setPage(0)
+  }
+
   function clearFilters() {
+    if (idInput) applyIdFilter("")
+    setIdDraft("")
     update({ ...EMPTY_FILTERS, q: filters.q })
   }
 
@@ -308,6 +335,23 @@ export function CompaniesView() {
             <PopoverContent align="start" className="w-[340px] space-y-3">
               <div className="text-sm font-semibold text-navy">Фильтры</div>
               <div className="space-y-1">
+                <label htmlFor="company-id-filter" className="text-xs font-medium text-muted-foreground">ID компаний</label>
+                <Textarea
+                  id="company-id-filter"
+                  value={idDraft}
+                  onChange={(event) => setIdDraft(event.target.value)}
+                  placeholder="Например: 647; 648; 650"
+                  rows={2}
+                  className="min-h-12"
+                  aria-invalid={invalidDraft}
+                  aria-describedby="company-id-filter-help"
+                />
+                <p id="company-id-filter-help" className="text-xs text-muted-foreground">
+                  Разделители: точка с запятой, запятая, пробел или новая строка.
+                </p>
+                <Button size="sm" variant="outline" onClick={() => applyIdFilter(idDraft)}>Применить ID</Button>
+              </div>
+              <div className="space-y-1">
                 <div className="text-xs font-medium text-muted-foreground">Срез</div>
                 <SimpleSelect
                   size="sm"
@@ -413,6 +457,7 @@ export function CompaniesView() {
       {/* Активные фильтры */}
       {filterCount > 0 && (
         <div className="mb-3 flex flex-wrap gap-1.5 text-xs">
+          {idInput && <FilterChip label={invalidIds ? "ID: проверьте список" : `ID: ${companyNumbers?.size ?? 0}`} onRemove={() => { setIdDraft(""); applyIdFilter("") }} />}
           {filters.preset && <FilterChip label={PRESET_LABELS[filters.preset]} onRemove={() => update({ preset: "" })} />}
           {filters.statuses.map((s) => (
             <FilterChip key={s} label={STATUS_MAP[s]?.label ?? s} onRemove={() => update({ statuses: filters.statuses.filter((x) => x !== s) })} />
@@ -427,6 +472,16 @@ export function CompaniesView() {
       )}
 
       {/* Массовые действия */}
+      {invalidIds && (
+        <p role="alert" className="mb-3 text-sm text-destructive">Некорректный список ID. Используйте только целые положительные ID, без диапазонов и текста.</p>
+      )}
+
+      {idInput && !invalidIds && view === "table" && selected.size === 0 && filtered.length > 0 && (
+        <Button size="sm" variant="outline" className="mb-3 bg-card" onClick={() => setSelected(new Set(filtered.map((company) => company.id)))}>
+          Выбрать все ({filtered.length})
+        </Button>
+      )}
+
       {selected.size > 0 && view === "table" && (
         <div className="sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-accent px-3 py-2 shadow-(--shadow-card)">
           <span className="text-sm font-medium text-primary">Выбрано: {selected.size}</span>
@@ -498,7 +553,7 @@ export function CompaniesView() {
           <KanbanBoard
             companies={filtered}
             handlers={handlers}
-            matchesFilters={(company) => applyFilters([company], filters).length > 0}
+            matchesFilters={(company) => (!idInput || companyNumbers?.has(company.number) === true) && applyFilters([company], filters).length > 0}
           />
         </CompanyListQuery>
       ) : filtered.length === 0 ? (
