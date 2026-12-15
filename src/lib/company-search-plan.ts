@@ -95,12 +95,12 @@ export function planBulkSearch(selection: BulkSelection, niches: SearchNiche[], 
     phraseCount: chosenNiches.reduce((sum, item) => sum + item.phrases.length, 0),
     cityCount: chosenCities.length,
     nicheCount: chosenNiches.length,
-    targetPerSource: tasks.reduce((sum, task) => sum + task.limit, 0),
+    targetPerSource: error ? 0 : chosenCities.reduce((sum, city) => sum + Number(effectiveCityLimit(selection, city)) * chosenNiches.length, 0),
   }
 }
 
-// Single search shares one allowance across phrases. In bulk mode each
-// phrase starts with the city's full allowance, even after a short page.
-export function remainingResults(bulk: boolean, sourceTarget: number, found: number, taskLimit: number, taskStart: number) {
-  return bulk ? taskLimit - (found - taskStart) : sourceTarget - found
+// Single search shares one allowance across phrases. In bulk mode
+// each city–niche pair shares one allowance across all its phrases.
+export function remainingResults(bulk: boolean, sourceTarget: number, found: number, taskLimit: number, groupStart: number) {
+  return bulk ? taskLimit - (found - groupStart) : sourceTarget - found
 }

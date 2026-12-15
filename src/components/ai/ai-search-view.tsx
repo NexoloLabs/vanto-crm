@@ -418,7 +418,9 @@ export function AISearchView() {
         }))
       )
       let attempted = 0
-      let taskStart = 0
+      let lastAttempted = -1
+      let groupStart = 0
+      let currentGroup = ""
       let collectedForSource = 0
       let failedQueries = 0
       let avitoBlocked = false
@@ -431,12 +433,24 @@ export function AISearchView() {
         appendLog("[Авито] Если в Chrome появится проверка безопасности, пройдите её в открытой вкладке.")
       }
       while (!signal.aborted && collectedForSource < target && qi < tasks.length) {
-        attempted = qi + 1
         const task = tasks[qi]
         const { query, district, cityName, citySlug } = task
-        const remaining = remainingResults(bulk, target, collectedForSource, task.limit, taskStart)
+        const group = JSON.stringify([citySlug, task.niche])
+        if (bulk && currentGroup !== group) {
+          currentGroup = group
+          groupStart = collectedForSource
+        }
+        const remaining = remainingResults(bulk, target, collectedForSource, task.limit, groupStart)
+        if (remaining <= 0) {
+          qi += 1
+          continue
+        }
+        if (qi !== lastAttempted) {
+          attempted += 1
+          lastAttempted = qi
+        }
         const limit = legacyLimit ?? Math.min(batchSize, remaining)
-        report(`${cityName} · ${task.niche} · ${srcLabel} · «${query}» · ${task.limit - remaining}/${task.limit}`, completed + qi, failed + failedQueries)
+        report(`${cityName} · ${task.niche} · ${srcLabel} · «${query}» · ${task.limit - remaining}/${task.limit}`, completed + attempted - 1, failed + failedQueries)
         appendLog(`[${srcLabel}]${bulk ? " " + task.niche + ":" : ""} «${query}», ${[cityName, district].filter(Boolean).join(", ")}, карточки ${offset + 1}–${offset + limit}…${collect ? " (собираю контакты)" : ""}`)
         try {
           const slug = sourceCitySlug(src, citySlug)
@@ -519,12 +533,11 @@ export function AISearchView() {
             break
           }
         }
-        taskStart = collectedForSource
         qi += 1
         offset = 0
         legacyLimit = undefined
       }
-      // Only a blocked/unavailable source can end a bulk loop before all its tasks.
+      // Remaining phrases are skipped when a pair or the source quota is met.
       if (bulk) {
         completed += attempted
         skipped += tasks.length - attempted
@@ -916,10 +929,10 @@ export function AISearchView() {
               ) : (
                 <>
                   <p className="font-medium tabular-nums">
-                    Пар «ниша × город»: {plan.nicheCount * plan.cityCount} · Запросов: {plan.tasks.length * sources.length} · Максимум компаний: {plan.targetPerSource * sources.length}
+                    Пар «ниша × город»: {plan.nicheCount * plan.cityCount} · До {plan.tasks.length * sources.length} запросов · До {plan.targetPerSource} компаний на источник ({plan.targetPerSource * sources.length} всего)
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Фраз: {plan.phraseCount} × городов: {plan.cityCount} × источников: {sources.length}. Поиск по всему городу, без районов. Во время поиска не закрывайте страницу.
+                    Фразы одной ниши в городе используют общий лимит. Когда он достигнут, остальные фразы пропускаются. Поиск по всему городу, без районов. Во время поиска не закрывайте страницу.
                   </p>
                 </>
               )}
@@ -990,14 +1003,14 @@ export function AISearchView() {
             {queue && (
               <div role="status" className="mb-3 space-y-1.5 text-sm">
                 <div className="flex flex-wrap justify-between gap-2 font-medium tabular-nums">
-                  <span>Обработано запросов: {queue.finished} из {queue.total}</span>
+                  <span>Выполнено запросов: {queue.finished} · В очереди с учётом пропусков: {queue.finished + queue.skipped} из {queue.total}</span>
                   <span className={cn("text-xs", queue.failed > 0 && "text-destructive")}>
                     Ошибок: {queue.failed} · Пропущено: {queue.skipped}
                   </span>
                 </div>
-                <div role="progressbar" aria-label="Очередь запросов" aria-valuenow={queue.finished}
+                <div role="progressbar" aria-label="Очередь запросов" aria-valuenow={queue.finished + queue.skipped}
                   aria-valuemin={0} aria-valuemax={queue.total} className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full bg-primary transition-[width] duration-200" style={{ width: `${queue.finished / queue.total * 100}%` }} />
+                  <div className="h-full bg-primary transition-[width] duration-200" style={{ width: `${(queue.finished + queue.skipped) / queue.total * 100}%` }} />
                 </div>
                 <p className="wrap-anywhere text-muted-foreground">{queue.current}</p>
               </div>

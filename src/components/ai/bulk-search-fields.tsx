@@ -81,11 +81,11 @@ export function BulkSearchFields({ cities, niches, selection, onChange, disabled
       </fieldset>
 
       <div className="min-w-0 md:col-span-2 xl:col-span-1">
-        <Label className="mb-1.5 min-h-7" htmlFor="bulk-limit">Результатов на запрос</Label>
+        <Label className="mb-1.5 min-h-7" htmlFor="bulk-limit">Результатов на нишу</Label>
         <Input type="number" id="bulk-limit" min={1} max={200} step={1} disabled={disabled}
           value={limit} aria-invalid={!validSearchLimit(limit)} onChange={(e) => update({ limit: e.target.value })} />
         <p className="mt-2 text-xs text-muted-foreground">
-          От 1 до 200 новых компаний на каждую фразу в каждом источнике.
+          От 1 до 200 новых компаний на одну нишу в одном городе, отдельно для каждого источника.
         </p>
         <label className="mt-3 flex items-center gap-2 text-sm">
           <Checkbox checked={individual} disabled={disabled}
@@ -121,7 +121,7 @@ export function BulkSearchFields({ cities, niches, selection, onChange, disabled
                 <div key={slug} className="flex items-center justify-between gap-2 text-sm">
                   <label className="min-w-0 wrap-anywhere" htmlFor={"limit-" + slug}>{name}</label>
                   <Input className="w-20 shrink-0 tabular-nums" type="number" min={1} max={200} step={1} disabled={disabled}
-                    id={"limit-" + slug} aria-label={"Результатов на запрос: " + name}
+                    id={"limit-" + slug} aria-label={"Результатов на нишу: " + name}
                     aria-describedby="city-limit-help" placeholder={String(recommendedLimit(population))}
                     value={cityLimit(selection, slug)} aria-invalid={!validSearchLimit(effectiveCityLimit(selection, city))}
                     onChange={(e) => onChange(editCityLimit(selection, slug, e.target.value))} />

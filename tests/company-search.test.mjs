@@ -22,19 +22,19 @@ const plan = (patch) => planBulkSearch({ ...selected, ...patch }, niches, cities
 test("Каждый источник получает все сочетания городов и сохранённых фраз без пустых строк и повторов", () => {
   const { tasks, error, phraseCount, cityCount, nicheCount, targetPerSource } = plan()
   assert.equal(error, "")
-  assert.deepEqual([phraseCount, cityCount, nicheCount, targetPerSource], [3, 2, 2, 24])
+  assert.deepEqual([phraseCount, cityCount, nicheCount, targetPerSource], [3, 2, 2, 16])
   assert.deepEqual(tasks, cities.flatMap(([cityName, citySlug]) =>
     [["Авто", "Детейлинг"], ["Авто", "Полировка"], ["Ветеринария", "Ветклиника"]]
       .map(([niche, query]) => ({ cityName, citySlug, niche, query, district: "", limit: 4 }))
   ))
 })
 
-test("Лимит города действует на каждую фразу, без галочки применяется общий", () => {
+test("Лимит города действует на каждую нишу, без галочки применяется общий", () => {
   const overrides = { ufa: "9" }
   const individual = plan({ individual: true, overrides })
-  assert.equal(individual.targetPerSource, 39)
+  assert.equal(individual.targetPerSource, 26)
   assert.deepEqual(individual.tasks.map((task) => task.limit), [4, 4, 4, 9, 9, 9])
-  assert.equal(plan({ individual: false, overrides }).targetPerSource, 24)
+  assert.equal(plan({ individual: false, overrides }).targetPerSource, 16)
 })
 
 test("Новые и повторно отмеченные города наследуют общий лимит, вручную заданные значения не меняются", () => {
@@ -43,7 +43,7 @@ test("Новые и повторно отмеченные города насл�
   const extended = selectCities({ ...reduced, limit: "3" }, ["ufa", "kazan"])
   assert.equal(cityLimit(extended, "ufa"), "9")
   assert.equal(cityLimit(extended, "kazan"), "3")
-  assert.equal(plan(extended).targetPerSource, 36)
+  assert.equal(plan(extended).targetPerSource, 24)
 })
 
 test("Без выбранных городов, доступных ниш, фраз и корректных лимитов очередь не запускается", () => {
@@ -58,9 +58,9 @@ test("Без выбранных городов, доступных ниш, фр�
   }
 })
 
-test("Постраничный поиск: новая фраза получает полный лимит только в массовом режиме", () => {
+test("Фразы одной пары делят лимит, новая пара начинает заново", () => {
   assert.equal(remainingResults(true, 30, 7, 10, 0), 3)
-  assert.equal(remainingResults(true, 30, 7, 10, 7), 10)
+  assert.equal(remainingResults(true, 30, 10, 10, 10), 10)
   assert.equal(remainingResults(true, 30, 12, 10, 7), 5)
   assert.equal(remainingResults(true, 30, 17, 10, 7), 0)
   assert.equal(remainingResults(false, 10, 7, 10, 7), 3)
@@ -92,13 +92,13 @@ test("Границы подсказок считаются по точной ч�
   assert.equal(recommendedLimit(1_329_825), 25)
 })
 
-test("Пустое индивидуальное поле показывает подсказку и применяет её к каждой фразе", () => {
+test("Пустое индивидуальное поле показывает подсказку и применяет её к каждой нише", () => {
   const values = { ...selected, individual: true, overrides: { kazan: "", ufa: "9" } }
   assert.equal(cityLimit(values, "kazan"), "")
   assert.deepEqual(plan(values).tasks.map((task) => task.limit), [25, 25, 25, 9, 9, 9])
-  assert.equal(plan({ ...values, limit: "11" }).targetPerSource, 102)
-  assert.equal(plan({ ...values, individual: false }).targetPerSource, 24)
-  assert.equal(plan({ ...values, overrides: { kazan: "6" } }).targetPerSource, 30)
+  assert.equal(plan({ ...values, limit: "11" }).targetPerSource, 68)
+  assert.equal(plan({ ...values, individual: false }).targetPerSource, 16)
+  assert.equal(plan({ ...values, overrides: { kazan: "6" } }).targetPerSource, 20)
   assert.ok(plan({ ...values, limit: "" }).error)
 })
 
@@ -193,8 +193,8 @@ test("Рекомендации применяются сразу и к новы�
   assert.equal(off.recommended, false)
   assert.deepEqual(off.overrides, enabled.overrides)
   assert.equal(cityLimit(selectCities(off, [...off.citySlugs, "moscow"]), "moscow"), "4")
-  assert.equal(plan(off).targetPerSource, 150)
-  assert.equal(plan({ ...off, individual: false }).targetPerSource, 24)
+  assert.equal(plan(off).targetPerSource, 100)
+  assert.equal(plan({ ...off, individual: false }).targetPerSource, 16)
 })
 
 test("Ручная правка снимает рекомендацию, не сбрасывая остальные города; очистка сохраняет подсказку", () => {
@@ -204,10 +204,17 @@ test("Ручная правка снимает рекомендацию, не с
   assert.deepEqual(edited.overrides, { kazan: "25", ufa: "7" })
   const cleared = editCityLimit(edited, "kazan", "")
   assert.equal(cityLimit(cleared, "kazan"), "")
-  assert.equal(plan(cleared).targetPerSource, 96)
+  assert.equal(plan(cleared).targetPerSource, 64)
   const restored = setRecommendations(cleared, true)
   assert.deepEqual(restored.overrides, suggested.overrides)
   const all = selectCities(setRecommendations({ ...initialBulkSelection, individual: true }, true), CITIES.map(([, slug]) => slug))
   for (const [, slug, , population] of CITIES) assert.equal(cityLimit(all, slug), String(recommendedLimit(population)))
   assert.deepEqual(selectCities(all, []).overrides, {})
+})
+
+test("Пять ниш × один город × 25 = 125 на источник, независимо от 58 фраз", () => {
+  const five = Array.from({ length: 5 }, (_, i) => ({ id: i, name: String(i), queries: Array.from({ length: i < 3 ? 12 : 11 }, (_, j) => "запрос " + j) }))
+  const result = planBulkSearch({ ...initialBulkSelection, citySlugs: ["kazan"], nicheIds: [0, 1, 2, 3, 4], limit: "25" }, five, cities)
+  assert.equal(result.tasks.length, 58)
+  assert.equal(result.targetPerSource, 125)
 })
