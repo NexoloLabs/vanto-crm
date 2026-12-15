@@ -23,6 +23,7 @@ import {
   initialBulkSelection, planBulkSearch, remainingResults, validSearchLimit, type SearchTask,
 } from "@/lib/company-search-plan"
 import { CITIES, formatPopulation, sourceCitySlug } from "@/lib/company-search-cities"
+import { GOOGLE_CARD_LABEL, savedCardKeys, searchCardKey } from "@/lib/company-search-cards"
 
 const SOURCES = [
   { id: "yandex", label: "Яндекс Карты" },
@@ -82,46 +83,8 @@ type QueueProgress = { finished: number; total: number; skipped: number; failed:
 const BULK_PAGE_SIZE = 50
 type SearchRun = { controller: AbortController; close?: () => Promise<void> }
 
-function normalizeKey(name?: string, address?: string) {
-  return `${name || ""}|${address || ""}`.toLowerCase().replace(/\s+/g, " ").trim()
-}
-
-function normalizeName(name?: string) {
-  return (name || "").toLowerCase().replace(/\s+/g, " ").trim()
-}
-
-function normalizePhone(p?: string) {
-  const phone = p?.trim() ?? ""
-  const digits = phone.replace(/\D/g, "")
-  if (phone.includes("@") || digits.length < 8) return ""
-  if (phone.startsWith("+")) return digits
-  if (digits.length === 10) return "7" + digits
-  return digits.replace(/^8(?=\d{10}$)/, "7")
-}
-
-function mapKey(value: string) {
-  const avitoId = avitoListingId(value)
-  if (avitoId) return `avito.ru/${avitoId}`
-  try {
-    const url = new URL(value)
-    const id = url.pathname.match(/\/(?:org\/(?:[^/]+\/)?|firm\/)(\d+)(?:\/|$)/)?.[1]
-    const host = url.hostname.replace(/^www\./, "")
-    if (host === "vk.com" || host === "vk.ru") {
-      return "vk.ru" + url.pathname.replace(/\/$/, "").toLowerCase().replace(/^\/public(?=\d+$)/, "/club")
-    }
-    if (host === "google.com") {
-      const place = url.pathname.match(/!1s([^!]+)/)?.[1] ?? url.searchParams.get("query_place_id") ?? url.searchParams.get("cid")
-      if (place) return `google.com/${place}`
-    }
-    return id ? `${host}/${id}` : `${host}${url.pathname.replace(/\/$/, "")}`
-  } catch {
-    return value.trim()
-  }
-}
-
 const splitv = (s?: string) => String(s || "").split(/;\s*/).map((x) => x.trim()).filter(Boolean)
 const union = (a?: string, b?: string) => [...new Set([...splitv(a), ...splitv(b)])].join("; ")
-const googleNote = "Google Maps: "
 
 // Профили на max.ru — не сайт компании, поэтому в «Сайт» их не кладём
 const isMaxProfile = (value: string) => {
@@ -200,34 +163,7 @@ export function AISearchView() {
     if (queue && logPanel.current) logPanel.current.scrollTop = logPanel.current.scrollHeight
   }, [queue, log])
 
-  const crmKeys = useMemo(() => {
-    const maps = new Set<string>()
-    const byName = new Map<string, typeof crmCompanies>()
-    const phones = new Set<string>()
-    for (const c of crmCompanies) {
-      const n = normalizeName(c.name)
-      const namesakes = byName.get(n) ?? []
-      namesakes.push(c)
-      byName.set(n, namesakes)
-      const googleUrl = c.observations?.split("\n").find((line) => line.startsWith(googleNote))?.slice(googleNote.length)
-      for (const url of [c.yandex_url, c.gis_url, googleUrl]) {
-        if (url) maps.add(mapKey(url))
-      }
-      for (const url of splitv(c.vk ?? undefined)) {
-        const href = toHref(url)
-        if (href) maps.add(mapKey(href))
-      }
-      for (const url of splitv(c.other_socials ?? undefined)) {
-        const id = avitoListingId(url)
-        if (id) maps.add(`avito.ru/${id}`)
-      }
-      for (const phone of splitv(c.contact ?? undefined)) {
-        const normalized = normalizePhone(phone)
-        if (normalized) phones.add(normalized)
-      }
-    }
-    return { maps, byName, phones }
-  }, [crmCompanies])
+  const crmKeys = useMemo(() => savedCardKeys(crmCompanies), [crmCompanies])
 
   const cityName = CITIES.find(([, s]) => s === citySlug)?.[0] || citySlug
   const selectedNiche = niches.find((item) => item.id === nicheId) ?? niches[0]
@@ -281,9 +217,10 @@ export function AISearchView() {
   const missingGisRoutes = enabled["2gis"] ? CITIES
     .filter(([, slug]) => (bulk ? selection.citySlugs.includes(slug) : citySlug === slug) && sourceCitySlug("2gis", slug) === null)
     .map(([name]) => name) : []
-  const bulkError = companiesQuery.isLoadingError ? "Не удалось загрузить компании CRM для проверки дублей."
+  const crmCheckError = companiesQuery.isLoadingError ? "Не удалось загрузить компании CRM для проверки дублей."
     : companiesQuery.isPending ? "Загрузка компаний для проверки дублей…"
-    : plan.error || (!sources.length ? "Выберите хотя бы один источник." : "")
+    : ""
+  const bulkError = crmCheckError || plan.error || (!sources.length ? "Выберите хотя бы один источник." : "")
 
   const appendLog = (text: string, err?: boolean) => {
     setLog((prev) => [...(bulk ? prev.slice(-499) : prev), { text, err }])
@@ -291,8 +228,8 @@ export function AISearchView() {
 
   const runSearch = async () => {
     if (activeRun.current || adding) return
-    if (bulk && bulkError) {
-      toast.error(bulkError)
+    if (crmCheckError || (bulk && bulkError)) {
+      toast.error(crmCheckError || bulkError)
       return
     }
     if (!sources.length) {
@@ -349,18 +286,6 @@ export function AISearchView() {
     const list: ResultItem[] = []
     let hasShortfall = false
 
-    const isInCrm = (name: string, phone: string, url: string, src: Source, cityName: string) => {
-      if (url && crmKeys.maps.has(mapKey(url))) return true
-      if (splitv(phone).some((p) => crmKeys.phones.has(normalizePhone(p)))) return true
-      if (src === "avito") return false
-      return crmKeys.byName.get(normalizeName(name))?.some((company) => {
-        if (company.city && normalizeName(company.city) !== normalizeName(cityName)) return false
-        const existingUrl = src === "yandex" ? company.yandex_url : src === "2gis" ? company.gis_url : src === "vk" ? company.vk :
-          company.observations?.split("\n").find((line) => line.startsWith(googleNote))
-        return !url || !existingUrl
-      })
-    }
-
     const mergeItems = (items: ParserItem[], src: Source, sourceLabel: string, limitRemaining: number, task: SearchTask) => {
       const { niche, cityName } = task
       let addedForSource = 0
@@ -372,8 +297,7 @@ export function AISearchView() {
         const name = raw?.name?.trim()
         if (!name) continue
         let sourceUrl = toHref(raw.url) ?? ""
-        if (src === "avito") {
-          if (!avitoListingId(sourceUrl)) continue
+        if (src === "avito" && avitoListingId(sourceUrl)) {
           const path = new URL(sourceUrl).pathname.replace(/\/$/, "")
           sourceUrl = `https://www.avito.ru${path}`
         }
@@ -404,14 +328,13 @@ export function AISearchView() {
         const googleUrl = src === "google" ? mapUrl : ""
         const rating = String(it.rating ?? "")
         const reviewCount = String(it.reviewCount ?? "")
-        // Same name and street can occur in two cities. Stable URLs and phones stay global.
-        const keys = src !== "avito" && (address || !mapUrl) ? [task.citySlug + ":" + normalizeKey(name, address)] : []
-        if (mapUrl) keys.push("url:" + mapKey(mapUrl))
-        splitv(phone).forEach((p) => {
-          const np = normalizePhone(p)
-          if (np) keys.push("p" + np)
-        })
-        const existing = keys.map((k) => index.get(k)).find(Boolean)
+        // A shared switchboard, building, name or website is never a card ID.
+        const cardKey = searchCardKey(mapUrl)
+        if (cardKey && crmKeys.has(cardKey)) {
+          skippedCrm += 1
+          continue
+        }
+        const existing = cardKey ? index.get(cardKey) : undefined
         if (existing) {
           duplicates += 1
           for (const f of CONTACT_FIELDS) existing[f] = union(existing[f], f === "website" ? website : it[f])
@@ -427,16 +350,11 @@ export function AISearchView() {
           if (!existing.gisUrl && gisUrl) existing.gisUrl = gisUrl
           if (!existing.googleUrl && googleUrl) existing.googleUrl = googleUrl
           if (!existing.source.split(", ").includes(sourceLabel)) existing.source += ", " + sourceLabel
-          keys.forEach((k) => index.set(k, existing))
-          continue
-        }
-        if (isInCrm(name, phone, mapUrl, src, cityName)) {
-          skippedCrm += 1
           continue
         }
         if (addedForSource >= limitRemaining) continue
         const row: ResultItem = {
-          key: keys[0],
+          key: cardKey ?? "unidentified:" + list.length,
           name,
           niche,
           city: cityName,
@@ -469,7 +387,7 @@ export function AISearchView() {
           other: String(it.other || ""),
         }
         list.push(row)
-        keys.forEach((k) => index.set(k, row))
+        if (cardKey) index.set(cardKey, row)
         addedForSource += 1
       }
       setResults([...list])
@@ -665,6 +583,10 @@ export function AISearchView() {
   }
 
   const addSelectedToCrm = async () => {
+    if (crmCheckError) {
+      toast.error(crmCheckError)
+      return
+    }
     const toAdd = results.filter((r) => selected.has(r.key))
     if (!toAdd.length) {
       toast.error("Выберите компании для добавления")
@@ -675,6 +597,11 @@ export function AISearchView() {
     let fail = 0
     const addedKeys = new Set<string>()
     for (const r of toAdd) {
+      // The CRM cache may have gained this exact card since the search began.
+      if (crmKeys.has(r.key)) {
+        addedKeys.add(r.key)
+        continue
+      }
       try {
         await saveCompany.mutateAsync({
           values: {
@@ -702,7 +629,7 @@ export function AISearchView() {
               r.reviewCount ? `Отзывов: ${r.reviewCount}` : "",
               r.hours ? `Часы работы: ${r.hours}` : "",
               r.latitude && r.longitude ? `Координаты: ${r.latitude}, ${r.longitude}` : "",
-              r.googleUrl ? googleNote + r.googleUrl : "",
+              r.googleUrl ? GOOGLE_CARD_LABEL + r.googleUrl : "",
               r.contactSource ? `Источник контактов: ${r.contactSource}` : "",
             ].filter(Boolean).join("\n") || null,
           },
@@ -722,6 +649,7 @@ export function AISearchView() {
       })
     }
     setAdding(false)
+    if (addedKeys.size > ok) toast.info("Уже есть в CRM: " + (addedKeys.size - ok))
     if (ok) toast.success(`Добавлено в CRM: ${ok}`)
     if (fail) toast.error(`Не удалось добавить: ${fail}`)
   }

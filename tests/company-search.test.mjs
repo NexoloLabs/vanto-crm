@@ -8,6 +8,8 @@ import {
   CITIES, formatPopulation, recommendedLimit, sourceCitySlug,
 } from "../.next/search-tests/company-search-cities.js"
 
+import { savedCardKeys, searchCardKey } from "../.next/search-tests/company-search-cards.js"
+
 const cities = CITIES.filter(([, slug]) => ["kazan", "ufa"].includes(slug))
 const niches = [
   { id: 2, name: "Авто", queries: [" Детейлинг ", "Полировка", " ", "Детейлинг"] },
@@ -125,4 +127,56 @@ test("Все города проходят через очередь в поря
   assert.equal(sourceCitySlug("2gis", "naberezhnye_chelny"), "nabchelny")
   assert.equal(sourceCitySlug("2gis", "balashiha"), "balashikha")
   assert.equal(sourceCitySlug("2gis", "novoshahtinsk"), null)
+})
+
+test("Карточка глобальна для городов, но одинаковые ID разных площадок независимы", () => {
+  const cases = [
+    ["https://yandex.ru/maps/org/club/1234567/?utm_source=a", "https://yandex.com/maps/org/1234567/reviews"],
+    ["https://2gis.ru/moscow/firm/1234567", "https://2gis.ru/balashikha/firm/1234567/tab/reviews?m=1"],
+    ["https://www.google.com/maps?cid=1234567", "https://maps.google.com/?cid=1234567&utm_campaign=test"],
+    ["https://vk.com/club1234567", "https://m.vk.ru/public1234567/?from=search"],
+    ["https://avito.ru/moskva/uslugi/a_1234567?context=1", "https://www.avito.ru/balashiha/uslugi/b_1234567"],
+  ]
+  const unique = new Set()
+  for (const [a, b] of cases) {
+    const key = searchCardKey(a)
+    assert.ok(key)
+    assert.equal(searchCardKey(b), key)
+    assert.notEqual(searchCardKey(a.replace("1234567", "7654321")), key)
+    unique.add(key)
+  }
+  assert.equal(unique.size, cases.length)
+})
+
+test("Учитываются ID из query, а не только общий путь карты", () => {
+  assert.equal(searchCardKey("https://yandex.ru/maps/?oid=21&ll=1"), searchCardKey("https://yandex.ru/maps/org/21/"))
+  assert.notEqual(searchCardKey("https://yandex.ru/maps/?oid=21"), searchCardKey("https://yandex.ru/maps/?oid=22"))
+  assert.notEqual(searchCardKey("https://google.com/maps?query_place_id=ChIJ1"), searchCardKey("https://google.com/maps?query_place_id=ChIJ2"))
+  assert.equal(searchCardKey("https://google.com/maps/place/X/data=!4m1!1sChIJtest!8d1"), "google:place:ChIJtest")
+  assert.equal(searchCardKey("https://google.com/maps/place/X/data=!1s0xabc:0x7b!8m2"), searchCardKey("https://google.com/maps?cid=123"))
+  assert.notEqual(searchCardKey("https://google.com/maps?cid=123"), searchCardKey("https://google.com/maps?cid=124"))
+})
+
+test("В CRM исключаются только ссылки на карточки, включая Google в заметках и объявления Авито", () => {
+  const shared = { city: "Москва", name: "Одинаково", contact: "+7 800 555-20-20", website: "https://example.test", observations: "Адрес: Ленина, 1" }
+  assert.equal(savedCardKeys([shared]).size, 0)
+  const keys = savedCardKeys([{
+    ...shared,
+    yandex_url: "https://yandex.ru/maps/org/a/21",
+    gis_url: "https://2gis.ru/moscow/firm/21",
+    observations: shared.observations + "\nGoogle Maps: https://google.com/maps/?cid=21",
+    vk: "vk.com/club21; https://vk.ru/other_group",
+    other_socials: "https://example.test; https://avito.ru/moskva/uslugi/title_1000021",
+  }])
+  assert.deepEqual([...keys].sort(), ["2gis:21", "avito:1000021", "google:cid:21", "vk:club21", "vk:other_group", "yandex:21"])
+  assert.ok(keys.has(searchCardKey("https://2gis.ru/balashikha/firm/21?from=search")))
+  assert.ok(!keys.has(searchCardKey("https://2gis.ru/moscow/firm/22")))
+})
+
+test("Отсутствие ID, общий сайт или поиск на площадке не дают основания исключить строку", () => {
+  for (const value of [
+    null, "", "не ссылка", "https://example.test/firm/1234567", "https://vk.com/", "https://vk.ru/search?q=a",
+    "https://vk.ru/away.php?to=other", "https://avito.ru/moskva/predlozheniya_uslug",
+    "https://yandex.ru/maps/?text=shop", "https://google.com/maps/place/Shop", "https://2gis.ru/moscow/search/office",
+  ]) assert.equal(searchCardKey(value), null, String(value))
 })
