@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation"
 import {
   Building2,
   Columns3,
+  ChevronDown,
   Download,
   Filter,
   KanbanSquare,
@@ -103,6 +104,7 @@ export function CompaniesView() {
   const view = viewParam === "table" || viewParam === "kanban" ? viewParam : preferredView
   const pageParam = Number(sp.get("page"))
   const page = Number.isSafeInteger(pageParam) && pageParam > 1 ? pageParam - 1 : 0
+  const [openFilterList, setOpenFilterList] = useState<"niches" | "cities" | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [idDraft, setIdDraft] = useState("")
   const [idInput, setIdInput] = useState("")
@@ -152,9 +154,10 @@ export function CompaniesView() {
     }
   }
 
-  function update(patch: Partial<CompanyFilters>) {
+  function update(patch: Partial<CompanyFilters> | ((current: CompanyFilters) => Partial<CompanyFilters>)) {
     const params = new URLSearchParams(window.location.search)
-    writeFilters(params, { ...filtersFromParams(params), ...patch })
+    const current = filtersFromParams(params)
+    writeFilters(params, { ...current, ...(typeof patch === "function" ? patch(current) : patch) })
     params.delete("page")
     replaceListParams(params)
   }
@@ -169,6 +172,7 @@ export function CompaniesView() {
   function clearFilters() {
     if (idInput) applyIdFilter("")
     setIdDraft("")
+    setOpenFilterList(null)
     update({ ...EMPTY_FILTERS, q: filters.q })
   }
 
@@ -364,14 +368,12 @@ export function CompaniesView() {
                       onChange={(v) => update({ preset: v as CompanyFilters["preset"] })}
                     />
                   </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-xs font-medium text-muted-foreground">Ниша</div>
-                    <SimpleSelect size="sm" value={filters.niche} allowEmpty emptyLabel="Все" options={niches.map((n) => ({ value: n, label: n }))} onChange={(v) => update({ niche: v })} />
-                  </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-xs font-medium text-muted-foreground">Город</div>
-                    <SimpleSelect size="sm" value={filters.city} allowEmpty emptyLabel="Все" options={cities.map((n) => ({ value: n, label: n }))} onChange={(v) => update({ city: v })} />
-                  </div>
+                  <CompanyFilterChecklist label="Ниши" id="company-filter-niches" options={niches} values={filters.niches}
+                    open={openFilterList === "niches"} onOpen={() => setOpenFilterList(openFilterList === "niches" ? null : "niches")}
+                    onChange={(change) => update((current) => ({ niches: change(current.niches) }))} />
+                  <CompanyFilterChecklist label="Города" id="company-filter-cities" options={cities} values={filters.cities}
+                    open={openFilterList === "cities"} onOpen={() => setOpenFilterList(openFilterList === "cities" ? null : "cities")}
+                    onChange={(change) => update((current) => ({ cities: change(current.cities) }))} />
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-xs font-medium text-muted-foreground">Демонстрация</div>
                     <SimpleSelect size="sm" value={filters.demo} allowEmpty emptyLabel="Все" options={DEMO_STATUSES} onChange={(v) => update({ demo: v })} />
@@ -464,8 +466,8 @@ export function CompaniesView() {
           {filters.statuses.map((s) => (
             <FilterChip key={s} label={STATUS_MAP[s]?.label ?? s} onRemove={() => update({ statuses: filters.statuses.filter((x) => x !== s) })} />
           ))}
-          {filters.niche && <FilterChip label={`Ниша: ${filters.niche}`} onRemove={() => update({ niche: "" })} />}
-          {filters.city && <FilterChip label={`Город: ${filters.city}`} onRemove={() => update({ city: "" })} />}
+          {filters.niches.length > 0 && <FilterChip label={filters.niches.length === 1 ? `Ниша: ${filters.niches[0]}` : `Ниши: ${filters.niches.length}`} onRemove={() => update({ niches: [] })} />}
+          {filters.cities.length > 0 && <FilterChip label={filters.cities.length === 1 ? `Город: ${filters.cities[0]}` : `Города: ${filters.cities.length}`} onRemove={() => update({ cities: [] })} />}
           {filters.demo && <FilterChip label={`Демо: ${DEMO_STATUSES.find((d) => d.value === filters.demo)?.label}`} onRemove={() => update({ demo: "" })} />}
           {filters.paid && <FilterChip label={`Оплата: ${PAID_STATUSES.find((d) => d.value === filters.paid)?.label}`} onRemove={() => update({ paid: "" })} />}
           {filters.score && <FilterChip label={`AI: ${SCORE_OPTIONS.find((d) => d.value === filters.score)?.label}`} onRemove={() => update({ score: "" })} />}
@@ -615,5 +617,48 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
         <X className="size-3" />
       </button>
     </span>
+  )
+}
+
+function CompanyFilterChecklist({ label, id, options, values, open, onOpen, onChange }: {
+  label: string
+  id: string
+  options: string[]
+  values: string[]
+  open: boolean
+  onOpen: () => void
+  onChange: (change: (current: string[]) => string[]) => void
+}) {
+  const [query, setQuery] = useState("")
+  const search = query.trim().toLocaleLowerCase("ru")
+  const visible = [...new Set([...values, ...options])].filter((value) => value.toLocaleLowerCase("ru").includes(search))
+
+  return (
+    <div className="min-w-0 space-y-0.5">
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <Button type="button" size="sm" variant="outline" aria-label={`${label}: ${values.length ? `выбрано ${values.length}` : "все"}`}
+        aria-expanded={open} aria-controls={open ? id : undefined} className="w-full justify-between px-2 font-normal"
+        onClick={() => { setQuery(""); onOpen() }}>
+        <span className="truncate">{values.length === 1 ? values[0] : values.length ? `Выбрано: ${values.length}` : "Все"}</span>
+        <ChevronDown aria-hidden="true" />
+      </Button>
+      {open && (
+        <div id={id} role="group" aria-label={label} className="space-y-1 rounded-md border p-1.5">
+          <Input aria-label={`Поиск: ${label.toLocaleLowerCase("ru")}`} value={query} onChange={(event) => setQuery(event.target.value)}
+            placeholder="Найти…" className="h-7 px-1.5 text-xs" />
+          <div className="max-h-28 space-y-0.5 overflow-y-auto overscroll-contain">
+            {!visible.length && <p className="px-1 text-xs text-muted-foreground">Нет вариантов</p>}
+            {visible.map((value) => (
+              <label key={value} className="flex min-h-7 cursor-pointer items-start gap-1.5 px-0.5 py-1 text-xs">
+                <Checkbox checked={values.includes(value)} onCheckedChange={(checked) => onChange((current) => checked ? [...new Set([...current, value])] : current.filter((item) => item !== value))} />
+                <span className="min-w-0 break-words">{value}</span>
+              </label>
+            ))}
+          </div>
+          {values.length > 0 && <Button type="button" variant="ghost" size="sm" className="h-6 px-1 text-xs"
+            onClick={() => onChange(() => [])}>Очистить</Button>}
+        </div>
+      )}
+    </div>
   )
 }

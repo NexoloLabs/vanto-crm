@@ -7,8 +7,8 @@ export interface CompanyFilters {
   statuses: CompanyStatus[]
   /** Быстрые срезы с главной */
   preset: "" | "in_work" | "awaiting" | "demo_done" | "paid"
-  niche: string
-  city: string
+  niches: string[]
+  cities: string[]
   demo: string
   paid: string
   score: "" | "very_high" | "high" | "medium" | "low" | "none"
@@ -19,8 +19,8 @@ export const EMPTY_FILTERS: CompanyFilters = {
   q: "",
   statuses: [],
   preset: "",
-  niche: "",
-  city: "",
+  niches: [],
+  cities: [],
   demo: "",
   paid: "",
   score: "",
@@ -41,8 +41,8 @@ export function filtersFromParams(sp: URLSearchParams): CompanyFilters {
   const preset = sp.get("filter")
   if (preset && preset in PRESET_LABELS) f.preset = preset as CompanyFilters["preset"]
   f.q = sp.get("q") ?? ""
-  f.niche = sp.get("niche") ?? ""
-  f.city = sp.get("city") ?? ""
+  f.niches = [...new Set(sp.getAll("niche").filter(Boolean))]
+  f.cities = [...new Set(sp.getAll("city").filter(Boolean))]
   f.demo = sp.get("demo") ?? ""
   f.paid = sp.get("paid") ?? ""
   const score = sp.get("score")
@@ -52,12 +52,14 @@ export function filtersFromParams(sp: URLSearchParams): CompanyFilters {
 }
 
 export function writeFilters(params: URLSearchParams, filters: CompanyFilters) {
+  for (const [key, list] of [["niche", filters.niches], ["city", filters.cities]] as const) {
+    params.delete(key)
+    for (const value of list) params.append(key, value)
+  }
   const values = {
     q: filters.q,
     status: filters.statuses.join(","),
     filter: filters.preset,
-    niche: filters.niche,
-    city: filters.city,
     demo: filters.demo,
     paid: filters.paid,
     score: filters.score,
@@ -73,8 +75,8 @@ export function activeFilterCount(f: CompanyFilters) {
   return (
     (f.statuses.length ? 1 : 0) +
     (f.preset ? 1 : 0) +
-    (f.niche ? 1 : 0) +
-    (f.city ? 1 : 0) +
+    (f.niches.length ? 1 : 0) +
+    (f.cities.length ? 1 : 0) +
     (f.demo ? 1 : 0) +
     (f.paid ? 1 : 0) +
     (f.score ? 1 : 0) +
@@ -110,8 +112,8 @@ export function applyFilters(list: Company[], f: CompanyFilters) {
   return list.filter((c) => {
     if (f.statuses.length && !f.statuses.includes(c.status)) return false
     if (!matchesPreset(c, f.preset)) return false
-    if (f.niche && (c.niche ?? "") !== f.niche) return false
-    if (f.city && (c.city ?? "") !== f.city) return false
+    if (f.niches.length && !f.niches.includes(c.niche ?? "")) return false
+    if (f.cities.length && !f.cities.includes(c.city ?? "")) return false
     if (f.demo && c.demo_status !== f.demo) return false
     if (f.paid && c.paid_status !== f.paid) return false
     if (f.score && scoreBucket(c.ai_score) !== f.score) return false
