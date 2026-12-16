@@ -369,10 +369,10 @@ export function CompaniesView() {
                     />
                   </div>
                   <CompanyFilterChecklist label="Ниши" id="company-filter-niches" options={niches} values={filters.niches}
-                    open={openFilterList === "niches"} onOpen={() => setOpenFilterList(openFilterList === "niches" ? null : "niches")}
+                    open={openFilterList === "niches"} onOpenChange={(open) => setOpenFilterList((current) => open ? "niches" : current === "niches" ? null : current)}
                     onChange={(change) => update((current) => ({ niches: change(current.niches) }))} />
                   <CompanyFilterChecklist label="Города" id="company-filter-cities" options={cities} values={filters.cities}
-                    open={openFilterList === "cities"} onOpen={() => setOpenFilterList(openFilterList === "cities" ? null : "cities")}
+                    open={openFilterList === "cities"} onOpenChange={(open) => setOpenFilterList((current) => open ? "cities" : current === "cities" ? null : current)}
                     onChange={(change) => update((current) => ({ cities: change(current.cities) }))} />
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-xs font-medium text-muted-foreground">Демонстрация</div>
@@ -620,13 +620,13 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
   )
 }
 
-function CompanyFilterChecklist({ label, id, options, values, open, onOpen, onChange }: {
+function CompanyFilterChecklist({ label, id, options, values, open, onOpenChange, onChange }: {
   label: string
   id: string
   options: string[]
   values: string[]
   open: boolean
-  onOpen: () => void
+  onOpenChange: (open: boolean) => void
   onChange: (change: (current: string[]) => string[]) => void
 }) {
   const [query, setQuery] = useState("")
@@ -636,17 +636,21 @@ function CompanyFilterChecklist({ label, id, options, values, open, onOpen, onCh
   return (
     <div className="min-w-0 space-y-0.5">
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <Button type="button" size="sm" variant="outline" aria-label={`${label}: ${values.length ? `выбрано ${values.length}` : "все"}`}
-        aria-expanded={open} aria-controls={open ? id : undefined} className="w-full justify-between px-2 font-normal"
-        onClick={() => { setQuery(""); onOpen() }}>
-        <span className="truncate">{values.length === 1 ? values[0] : values.length ? `Выбрано: ${values.length}` : "Все"}</span>
-        <ChevronDown aria-hidden="true" />
-      </Button>
-      {open && (
-        <div id={id} role="group" aria-label={label} className="space-y-1 rounded-md border p-1.5">
+      <Popover open={open} onOpenChange={(next) => {
+        if (next) setQuery("")
+        onOpenChange(next)
+      }}>
+        <PopoverTrigger render={<Button type="button" size="sm" variant="outline" />}
+          aria-label={`${label}: ${values.length ? `выбрано ${values.length}` : "все"}`}
+          className="w-full justify-between px-2 font-normal">
+          <span className="truncate">{values.length === 1 ? values[0] : values.length ? `Выбрано: ${values.length}` : "Все"}</span>
+          <ChevronDown aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent id={id} align="start" aria-label={label}
+          className="max-h-[min(var(--available-height,100dvh),14rem)] w-[max(var(--anchor-width,0px),10rem)] max-w-[calc(100dvw_-_1rem)] gap-1 p-1.5">
           <Input aria-label={`Поиск: ${label.toLocaleLowerCase("ru")}`} value={query} onChange={(event) => setQuery(event.target.value)}
-            placeholder="Найти…" className="h-7 px-1.5 text-xs" />
-          <div className="max-h-28 space-y-0.5 overflow-y-auto overscroll-contain">
+            placeholder="Найти…" className="h-7 shrink-0 px-1.5 text-xs" />
+          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain">
             {!visible.length && <p className="px-1 text-xs text-muted-foreground">Нет вариантов</p>}
             {visible.map((value) => (
               <label key={value} className="flex min-h-7 cursor-pointer items-start gap-1.5 px-0.5 py-1 text-xs">
@@ -655,10 +659,10 @@ function CompanyFilterChecklist({ label, id, options, values, open, onOpen, onCh
               </label>
             ))}
           </div>
-          {values.length > 0 && <Button type="button" variant="ghost" size="sm" className="h-6 px-1 text-xs"
+          {values.length > 0 && <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 self-start px-1 text-xs"
             onClick={() => onChange(() => [])}>Очистить</Button>}
-        </div>
-      )}
+        </PopoverContent>
+      </Popover>
     </div>
   )
 }
